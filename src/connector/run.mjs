@@ -160,7 +160,12 @@ const TOOLS = {
     return { state: next, data: { on_show: next.deck, hidden: [...known].filter((id) => !next.deck.includes(id)) }, say: 'rearranged your cards', show: ids[0] };
   },
 
-  remove(state, { what, id }) {
+  remove(state, { what, id, on }) {
+    if (what === 'plan' && on) {
+      const item = find(state.items, id, 'plan');
+      if (!happensOn(item, on)) fail(`"${item.title}" does not happen on ${on}.`);
+      if (item.repeat) return { state: reduce(state, { type: 'item/edit', id, change: { skip: [...(item.skip ?? []), on] } }), text: `"${item.title}" is off on ${on}. The other days stay.`, say: `cancelled “${item.title}” for one day` };
+    }
     if (what === 'widget') {
       const card = [...BUILTIN, ...state.trackers, ...state.coded].find((c) => c.id === id) ?? fail(`There is no widget "${id}".`);
       return { state: reduce(state, { type: 'widget/remove', id }), say: `removed the “${card.name}” card`,

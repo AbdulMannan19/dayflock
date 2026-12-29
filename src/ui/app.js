@@ -24,6 +24,7 @@ const ctx = {
   ...first,
   now: new Date(),
   words: '', reading: false, dump: null, toast: null,
+  chat: null, // talking to Claude: { said, step } while it works, then { said, answer }
   incoming: new Set(), // on their way, so not shown yet
   landed: new Set(),
   lifted: new Set(),
@@ -195,9 +196,11 @@ let dumpTimer;
 function clearDump() {
   clearTimeout(dumpTimer);
   ctx.dump = null;
+  ctx.chat = null;
   ctx.lifted = new Set();
   draw();
 }
+ctx.clearDump = clearDump;
 
 let toastTimer;
 function say(text, undo = false, ms = 6000) {
@@ -239,6 +242,12 @@ const on = {
     clearTimeout(dumpTimer);
     dumpTimer = setTimeout(() => { clearDump(); }, 3400 + arrivals.length * 430);
     setTimeout(() => say(summary(results), true, 9000), 1200 + arrivals.length * 430);
+  },
+  chat(chat) {
+    ctx.chat = chat;
+    clearTimeout(dumpTimer);
+    // Long enough to read twice. Talking again or Escape clears it sooner.
+    if (chat?.answer) dumpTimer = setTimeout(clearDump, 9000 + chat.answer.length * 90);
   },
   find(what) { answer(what); return false; },
   // The connector wants a card on show, and maybe where it is, to take its picture.
@@ -293,7 +302,7 @@ window.dayflock.on((channel, data) => {
 
 addEventListener('keydown', (e) => {
   const typing = e.target.closest?.('input, select, textarea');
-  if (e.key === 'Escape') { document.activeElement?.blur(); return; }
+  if (e.key === 'Escape') { document.activeElement?.blur(); if (ctx.chat?.answer) clearDump(); return; }
   if (typing || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
   const views = { 1: 'today', 2: 'week', 3: 'year', 4: 'notes' };
   if (e.key === ' ') { e.preventDefault(); if (role === 'main') ctx.talk(); else send('space'); } else if (views[e.key]) send('view', views[e.key]);

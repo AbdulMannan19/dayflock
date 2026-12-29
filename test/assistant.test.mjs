@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { NoClaude, openAssistant } from '../src/main/assistant.mjs';
+
+const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dayflock-'));
+
+/** A stand-in that speaks the same lines as Claude Code. */
+const pretend = (home, code) => { const file = path.join(home, 'claude.mjs'); fs.writeFileSync(file, code); return { command: process.execPath, args: [file] }; };
+const TALKS = `import readline from 'node:readline'; let n = 0; const out = (o) => console.log(JSON.stringify(o));
+readline.createInterface({ input: process.stdin }).on('line', (l) => { const said = JSON.parse(l).message.content; n++;
+  if (said === 'die') { out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__dayflock__log' }] } }); setTimeout(() => process.exit(1), 50); return; }
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__dayflock__log' }] } }); setTimeout(() => out({ type: 'result', result: n + ' ' + said }), 30); });`;
+
+test('answers come back in order and the conversation stays open', async () => {
+  const home = dir();
+  const claude = openAssistant(home, pretend(home, TALKS));
+  const steps = [];
+  const [a, b] = await Promise.all([claude.ask('one', (s) => steps.push(s)), claude.ask('two')]);
+  assert.deepEqual([a, b, steps], ['1 one', '2 two', ['Logging it']]);
+  claude.stop();
+});
+
+test('a crash is reported, says if something was already changed, and the next words start again', async () => {
+  const home = dir();
+  const claude = openAssistant(home, pretend(home, TALKS));
+  await assert.rejects(claude.ask('die'), (err) => err.acted === true);
+  assert.equal(await claude.ask('again'), '1 again');
+  claude.stop();
+});
+
+test('no Claude Code on the computer is told apart from other trouble', async () => {
+  await assert.rejects(openAssistant(dir(), { command: 'no-such-claude' }).ask('hi'), NoClaude);
+});

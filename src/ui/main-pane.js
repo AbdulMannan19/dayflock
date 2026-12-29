@@ -39,22 +39,36 @@ function Transcript({ ctx }) {
 
 const sizeFor = (text) => `font-size:${text.length < 40 ? 6 : text.length < 100 ? 4.2 : text.length < 200 ? 3.2 : text.length < 330 ? 2.65 : 2.1}rem`;
 
+/** The largest text that fits between the top bar and the cards, going by a rough count of lines. */
+const answerSize = (text) => {
+  const lines = (rem) => text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * rem * 0.53) / 47)), 0);
+  return `font-size:${[4.2, 3.2, 2.65, 2.1, 1.8].find((rem) => lines(rem) * rem * 1.24 <= 14.6) ?? 1.55}rem`;
+};
+
 function Hero({ ctx }) {
   const { live, dump } = ctx;
   const [text, setText] = useState('');
   const box = useRef();
   useEffect(() => { ctx.focusBox.current = () => box.current?.focus(); }, []);
   const send = (e) => { e.preventDefault(); if (text.trim()) { ctx.dumpText(text.trim()); setText(''); box.current?.blur(); } };
+  if (ctx.chat && !live.listening && !ctx.reading) {
+    const { said, step, answer } = ctx.chat;
+    return html`<div class="hero is-talk is-chat">
+      <p class="chat-said">${said}</p>
+      ${answer ? html`<p class="said chat-answer" role="status" style=${answerSize(answer)}>${answer}</p><p class="said-hint">Press space to reply, or <button class="plain" onClick=${ctx.clearDump}>close</button></p>`
+    : html`<p class="said-hint chat-step" role="status">${step}<i></i><i></i><i></i></p>`}
+    </div>`;
+  }
   if (live.listening || dump || ctx.reading) {
     return html`<div class="hero is-talk">
-      ${ctx.reading && !dump ? html`<div><p class="said" style=${sizeFor(ctx.words)}>${ctx.words}</p><p class="said-hint">Sorting it out</p></div>` : html`<${Transcript} ctx=${ctx} />`}
+      ${ctx.reading && !dump ? html`<div><p class="said" style=${sizeFor(ctx.words)}>${ctx.words}</p><p class="said-hint">${ctx.state.settings.claude ? 'Passing it to Claude' : 'Sorting it out'}</p></div>` : html`<${Transcript} ctx=${ctx} />`}
     </div>`;
   }
   return html`
     <div class="hero">
       <p class="date">${DAY_NAMES[ctx.now.getDay()]} ${ctx.now.getDate()} ${MONTH_NAMES[ctx.now.getMonth()]}</p>
       <h1>Say it all<br/>out loud</h1>
-      <p class="lead">Press space and talk. Each thought flies to its place.</p>
+      <p class="lead">${ctx.state.settings.claude ? 'Press space and talk to Claude.' : 'Press space and talk. Each thought flies to its place.'}</p>
       <form class="type" data-glass="thin" onSubmit=${send}>
         <input ref=${box} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Or type it here" aria-label="Type your plans" />
         <button aria-label="Add"><${Icon} name="plus" /></button>
@@ -74,6 +88,7 @@ function Menu({ ctx, close }) {
       <div class="sheet menu" role="menu">
         <button role="menuitem" onClick=${run(() => window.dayflock.send('fullscreen'))}>${fullscreen ? 'Leave full screen' : 'Go full screen'}<kbd>F11</kbd></button>
         ${screens > 2 && html`<button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { third: !state.settings.third } }))}>${state.settings.third ? 'Turn off the extra screen' : 'Use the extra screen too'}</button>`}
+        <button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { claude: !state.settings.claude } }))}>${state.settings.claude ? 'Stop talking to Claude' : 'Talk to Claude'}</button>
         <button role="menuitem" onClick=${run(() => window.dayflock.send('connect'))}>Connect your AI</button>
         <button role="menuitem" onClick=${run(() => ctx.act({ type: 'example' }))}>Load the example day</button>
         <button role="menuitem" onClick=${run(() => ctx.act({ type: 'fresh' }))}>Clear everything</button>

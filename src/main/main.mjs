@@ -10,6 +10,7 @@ import { iso } from '../shared/dates.mjs';
 import { openBridge } from '../connector/bridge.mjs';
 import { runTool } from '../connector/run.mjs';
 import { widgetPage } from './widget-page.mjs';
+import { NoClaude, openAssistant } from './assistant.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DATA = process.env.DAYFLOCK_DATA ?? path.join(ROOT, 'data');
@@ -32,6 +33,7 @@ if (!FAKE && !app.requestSingleInstanceLock()) app.quit();
 
 let store;
 let closeBridge = null;
+let assistant = null;
 let windows = []; // { win, panes: [{ role, rect, contents, view? }] }
 let undo = null;
 let undoFor = 0; // when an AI last changed something, so one request of many steps is undone in one go
@@ -274,6 +276,38 @@ async function answerAI({ tool, args = {}, client }) {
 const PROMPT = `Connect to Dayflock, the planner app on my computer, and then help me set it up around my life.
 Start by reading this file: ${path.join(ROOT, 'PROMPT.md').replaceAll('\\', '/')}`;
 
+/** Understands it here, with plain rules and no AI. */
+function sortIt(text) {
+  undoFor = 0;
+  const results = parseDump(text, new Date(), store.get().trackers);
+  if (!results.length) { broadcast('dump', { text, results: [], at: Date.now() }); return; }
+  undo = store.get();
+  const { state, arrivals } = applyDump(undo, results, today());
+  store.set(state);
+  broadcast('dump', { text, results, arrivals, at: Date.now() });
+  pushState();
+  setTimeout(() => sendBirds(arrivals, { delay: 500 }), 120);
+}
+
+/** Sends what was said to the person's own Claude, and shows its answer. */
+let chatId = 0;
+async function talkToClaude(text) {
+  const id = ++chatId;
+  const show = (change) => { if (id === chatId) broadcast('chat', { said: text, ...change }); };
+  show({ step: 'Claude is on it' });
+  try {
+    show({ answer: await assistant.ask(text, (step) => show({ step })) });
+  } catch (err) {
+    if (err instanceof NoClaude) handlers.do({ type: 'settings', change: { claude: false } });
+    if (err.acted) { show({ answer: `Something went wrong halfway: ${err.message}` }); return; }
+    if (id === chatId) broadcast('chat', null);
+    sortIt(text);
+    console.warn(`Claude: ${err.message}`);
+    const why = err instanceof NoClaude ? 'Claude Code isn’t installed here' : 'Claude couldn’t answer';
+    setTimeout(() => broadcast('toast', { text: `${why}, so Dayflock sorted it by itself` }), 300);
+  }
+}
+
 const handlers = {
   do(action) {
     const before = store.get();
@@ -290,17 +324,10 @@ const handlers = {
     store.set(state);
     pushState();
     if (action.type === 'settings' && 'third' in action.change) layout();
+    if (action.type === 'settings' && 'claude' in action.change) { if (action.change.claude) assistant.warm(); else assistant.stop(); }
   },
   dump({ text }) {
-    undoFor = 0;
-    const results = parseDump(text, new Date(), store.get().trackers);
-    if (!results.length) { broadcast('dump', { text, results: [], at: Date.now() }); return; }
-    undo = store.get();
-    const { state, arrivals } = applyDump(undo, results, today());
-    store.set(state);
-    broadcast('dump', { text, results, arrivals, at: Date.now() });
-    pushState();
-    setTimeout(() => sendBirds(arrivals, { delay: 500 }), 120);
+    if (store.get().settings.claude) talkToClaude(text); else sortIt(text);
   },
   undo() {
     if (!undo) return;
@@ -329,7 +356,7 @@ const handlers = {
   },
   day(day) { setLive({ day }); },
   listening(on) {
-    if (on) setView('today');
+    if (on) { setView('today'); if (store.get().settings.claude) assistant.warm(); }
     setLive({ listening: on, listeningAt: Date.now() });
   },
   voice(voice) { setLive({ voice }); },
@@ -359,11 +386,12 @@ ipcMain.on('ui', (e, channel, data) => {
 
 app.on('second-instance', () => { for (const w of windows) { w.win.show(); w.win.focus(); } });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); });
+app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); assistant?.stop(); });
 
 app.whenReady().then(async () => {
   store = openStore(DATA);
   closeBridge = openBridge(DATA, answerAI);
+  assistant = openAssistant(DATA);
   const allowed = ['src', 'node_modules'].map((d) => path.join(ROOT, d) + path.sep);
   protocol.handle('app', async (req) => {
     const { pathname } = new URL(req.url);

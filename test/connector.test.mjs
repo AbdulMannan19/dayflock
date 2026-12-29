@@ -49,6 +49,12 @@ test('changing one day of a repeating plan leaves the rest', () => {
   assert.deepEqual([TODAY, '2027-01-06', '2027-01-07'].map((d) => itemsOn(s, d).map((i) => i.time)), [['18:00'], ['19:00'], ['18:00']]);
 });
 
+test('cancelling one day of a repeating plan leaves the rest', () => {
+  let s = use(emptyState(), ['add_plans', { plans: [{ title: 'Gym', date: TODAY, repeat: 'daily' }] }]);
+  s = use(s, ['remove', { what: 'plan', id: s.items[0].id, on: '2027-01-06' }]);
+  assert.deepEqual([TODAY, '2027-01-06', '2027-01-07'].map((d) => itemsOn(s, d).length), [1, 0, 1]);
+});
+
 test('cards split into pages, and hidden ones are kept', () => {
   let s = use(emptyState(), WEIGHT, PROTEIN, ['save_widget', { name: 'Now reading', html: '<p>Hi</p>', size: 'wide' }]);
   assert.ok(pagesOf(s).length > 1);

@@ -18,7 +18,7 @@ const EMPTY_LOG = { water: 0, sleep: 0, pages: 0, steps: 0, supplements: {} };
 export const emptyState = () => ({
   version: 1,
   example: false,
-  settings: { sky: 'fjord', sound: true, third: false },
+  settings: { sky: 'fjord', sound: true, third: false, claude: false },
   targets: { water: 8, sleep: 8, pages: 20, steps: 8000 },
   supplements: ['Vitamin D', 'Magnesium', 'Omega 3'],
   items: [],
@@ -98,7 +98,8 @@ export function track(state, { id, day, value, how }) {
 
 const put = (list, thing) => (list.some((x) => x.id === thing.id) ? patch(list, thing.id, (x) => ({ ...x, ...thing })) : [...list, thing]);
 const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
-const shown = (state, id) => (state.deck.includes(id) ? state.deck : [...state.deck, id]);
+/** A new card goes first, where the person will see it. */
+const shown = (state, id) => (state.deck.includes(id) ? state.deck : [id, ...state.deck]);
 
 /** Your own trackers and widgets stay when the example day comes or goes. */
 const own = (state) => ({ settings: state.settings, trackers: state.trackers, coded: state.coded, deck: state.deck });

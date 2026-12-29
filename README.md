@@ -59,6 +59,12 @@ Dayflock has a connector (an MCP server), so Claude or any other AI that support
 
 It logs your numbers, changes your plans, and makes new cards while you watch. If no ready-made card fits, it can code one.
 
+### Talk to Claude inside Dayflock
+
+If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the menu and choose **Talk to Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. It uses your own Claude account, can only touch Dayflock, and receives the words you say, not the audio. Choose **Stop talking to Claude** to go back to the built-in rules, which need no AI.
+
+### Connect another AI app
+
 **The easy way:** open the menu in Dayflock, choose **Connect your AI**, and paste what it copied into your AI. It works best with one that can run commands and read files, such as [Claude Code](https://claude.com/claude-code). Or give it [PROMPT.md](PROMPT.md) yourself.
 
 **By hand, in Claude Code:** use your own path to the folder.
@@ -115,7 +121,8 @@ If you connect an AI, whatever it reads from your planner goes to the company th
 - The wallpaper, flock and glass are WebGL. The scene is drawn first, then every pane reads it back, bent at the edges and frosted in the middle, so birds passing behind blur like the photo does.
 - Each bird's position is a formula of the time and its place on the whole desktop, so every window can draw its own part and they always match.
 - Speech runs through [Transformers.js](https://github.com/huggingface/transformers.js), on the graphics card when there is one.
-- Plans are understood by plain rules plus [chrono-node](https://github.com/wanasit/chrono), in [src/shared/parse.mjs](src/shared/parse.mjs).
+- Unless you turn on Claude, plans are understood by plain rules plus [chrono-node](https://github.com/wanasit/chrono), in [src/shared/parse.mjs](src/shared/parse.mjs).
+- **Talk to Claude** runs your own copy of Claude Code in the background, with Dayflock's tools and nothing else, in [src/main/assistant.mjs](src/main/assistant.mjs).
 - The connector is in [src/connector](src/connector). It reaches the open app through a named pipe on your computer, not a network port, and edits the saved file when the app is closed.
 - There is no build step. Change a file and start it again. `npm test` runs the tests.
 

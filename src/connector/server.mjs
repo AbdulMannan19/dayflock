@@ -75,8 +75,8 @@ const TOOLS = {
     { goals: z.object({ water: z.number().int().min(1).max(30), sleep: z.number().min(1).max(12), pages: z.number().int().min(1).max(1000), steps: z.number().int().min(100).max(100000) }).partial().optional(),
       supplements: z.array(z.string().trim().min(1).max(20)).min(1).max(4).optional().describe('The whole list. Up to four fit'),
       life_areas: z.partialRecord(z.enum(AREAS.map((a) => a.id)), z.number().int().min(1).max(10)).optional(), wallpaper: z.enum(['fjord', 'cliff', 'mist', 'sunrise']).optional(), sound: z.boolean().optional() }, WRITE],
-  remove: ['Remove a plan, goal, note or widget. Removing a tracker or coded widget also deletes what it kept, so ask the person first. To only hide a card, use arrange_widgets.',
-    { what: z.enum(['plan', 'goal', 'note', 'widget']), id }, { ...WRITE, destructiveHint: true }],
+  remove: ['Remove a plan, goal, note or widget. For one day of a repeating plan, give that day in "on", or the whole series goes. Removing a tracker or coded widget also deletes what it kept, so ask the person first. To only hide a card, use arrange_widgets.',
+    { what: z.enum(['plan', 'goal', 'note', 'widget']), id, on: day.optional().describe('Cancel only this day of a repeating plan') }, { ...WRITE, destructiveHint: true }],
   start_empty: ['Clear the made-up example day so the person can start for real. Trackers and widgets stay. Ask first.', {}, { ...WRITE, destructiveHint: true }],
   undo: ['Take back your last change. Changes made within a minute of each other are taken back together.', {}, WRITE],
 };
@@ -114,7 +114,7 @@ function createServer() {
   const server = new McpServer({ name: 'dayflock', title: 'Dayflock', version }, { instructions: INSTRUCTIONS });
   for (const [tool, [description, shape, annotations]] of Object.entries(TOOLS)) {
     server.registerTool(tool, { description, inputSchema: z.strictObject(shape), annotations }, async (args, ctx) => {
-      const who = ctx?.mcpReq?.envelope?.clientInfo ?? server.server.getClientVersion?.();
+      const who = ctx?.mcpReq?.envelope?.['io.modelcontextprotocol/clientInfo'] ?? server.server.getClientVersion?.();
       try {
         return await call(tool, args, who?.title ?? who?.name ?? '');
       } catch (err) {
