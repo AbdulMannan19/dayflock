@@ -47,6 +47,40 @@ Say it all in one go if you like. Dayflock splits it up. When you finish a plan,
 ![The week](docs/week.webp)
 ![Goals, eight parts of life, and every day of the year](docs/year.webp)
 
+## Connect your AI
+
+![Cards for someone bulking, made by asking](docs/gym.webp)
+
+Dayflock has a connector (an MCP server), so Claude or any other AI that supports MCP on your computer can use it. Then you can just say what you want:
+
+- "I'm bulking. My weight is 78 kg and I want to reach 85."
+- "I'm reading Atomic Habits. Give me a card for it."
+- "Move tomorrow's gym to 7 and hide the steps card."
+
+It logs your numbers, changes your plans, and makes new cards while you watch. If no ready-made card fits, it can code one.
+
+**The easy way:** open the menu in Dayflock, choose **Connect your AI**, and paste what it copied into your AI. It works best with one that can run commands and read files, such as [Claude Code](https://claude.com/claude-code). Or give it [PROMPT.md](PROMPT.md) yourself.
+
+**By hand, in Claude Code:** use your own path to the folder.
+
+```
+claude mcp add --scope user dayflock -- node "C:/path/to/dayflock/src/connector/server.mjs"
+```
+
+**By hand, in Claude Desktop, Cursor and others:** add this to the app's MCP settings, then restart the app.
+
+```json
+{
+  "mcpServers": {
+    "dayflock": { "command": "node", "args": ["C:/path/to/dayflock/src/connector/server.mjs"] }
+  }
+}
+```
+
+AI chats that only run in a browser or on a phone can't reach your computer, so they can't connect.
+
+Every change an AI makes shows up with an **Undo** button. Cards it codes run in a sealed frame with no internet, microphone or files.
+
 ## Four wallpapers
 
 Press `T` to change it. The colours follow the photo.
@@ -73,6 +107,8 @@ To use your own, replace a photo in [src/wallpapers](src/wallpapers) and set its
 
 Everything stays on your computer, in the `data` folder next to the code. Your voice is turned into words on your own machine by [Whisper](https://github.com/openai/whisper), and no audio is sent anywhere. The only download is the speech model, from Hugging Face.
 
+If you connect an AI, whatever it reads from your planner goes to the company that runs that AI, like anything else you tell it. Dayflock sends nothing by itself, and nothing at all until you connect one.
+
 ## How it works
 
 - [Electron](https://www.electronjs.org) opens one window per screen. The main process holds the plans and tells every window about each change.
@@ -80,6 +116,7 @@ Everything stays on your computer, in the `data` folder next to the code. Your v
 - Each bird's position is a formula of the time and its place on the whole desktop, so every window can draw its own part and they always match.
 - Speech runs through [Transformers.js](https://github.com/huggingface/transformers.js), on the graphics card when there is one.
 - Plans are understood by plain rules plus [chrono-node](https://github.com/wanasit/chrono), in [src/shared/parse.mjs](src/shared/parse.mjs).
+- The connector is in [src/connector](src/connector). It reaches the open app through a named pipe on your computer, not a network port, and edits the saved file when the app is closed.
 - There is no build step. Change a file and start it again. `npm test` runs the tests.
 
 Tested on Windows 11. It should also run on macOS and Linux, but that has not been tried yet.

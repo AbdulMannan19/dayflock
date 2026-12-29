@@ -1,5 +1,7 @@
-// The five things you track every day, each on its own pane of glass.
+// The row of cards, each on its own pane of glass: five built-in ones, and any you or your AI add.
 import { html, useRef, WeekBars } from './ui.js';
+import { CodedCard, TrackerCard } from './custom.js';
+import { columnsOf, pagesOf } from '../shared/widgets.mjs';
 import { logFor } from '../shared/state.mjs';
 import { addDays } from '../shared/dates.mjs';
 import * as sound from './sound.js';
@@ -22,7 +24,7 @@ const press = (fn) => {
 };
 
 const Step = ({ label, onStep, children }) => html`<button class="step" aria-label=${label} ...${press(onStep)}>${children}</button>`;
-const Steppers = ({ what, onStep }) => html`<div class="steps"><${Step} label=${`${what} less`} onStep=${() => onStep(-1)}>−<//><${Step} label=${`${what} more`} onStep=${() => onStep(1)}>+<//></div>`;
+export const Steppers = ({ what, onStep }) => html`<div class="steps"><${Step} label=${`${what} less`} onStep=${() => onStep(-1)}>−<//><${Step} label=${`${what} more`} onStep=${() => onStep(1)}>+<//></div>`;
 
 const WAVE = 'M-120 6 Q-105 0 -90 6 T-60 6 T-30 6 T0 6 T30 6 T60 6 T90 6 T120 6 T150 6 T180 6 T210 6 T240 6 T270 6 T300 6 T330 6 T360 6 V20 H-120 Z';
 function Water({ log, target, add }) {
@@ -30,7 +32,7 @@ function Water({ log, target, add }) {
   const drink = (n) => { if (n > 0) sound.pour(); add({ kind: 'water', amount: n }); };
   // The pane itself is the glass, and it fills with water.
   return html`
-    <section class="card water-card" data-glass="pane" data-perch="log:water">
+    <section class="card water-card" data-glass="pane" data-perch="log:water" data-card="water">
       <button class="tool-art tank" onClick=${() => drink(1)} aria-label="Add a glass of water">
         <span class="water" style=${`height:${level * 74}%`}>
           <svg viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path class="water-b" d=${WAVE} /><path class="water-a" d=${WAVE} /></svg></span>
@@ -61,7 +63,7 @@ function Sleep({ log, target, add, days, logs }) {
   const h = Math.floor(log.sleep);
   const m = Math.round((log.sleep - h) * 60);
   return html`
-    <section class="card" data-glass="pane" data-perch="log:sleep">
+    <section class="card" data-glass="pane" data-perch="log:sleep" data-card="sleep">
       <header><h2>Sleep</h2><span class="tab">aim ${target}h</span></header>
       <svg ref=${ref} class="tool-art dial" viewBox="0 0 200 118" tabindex="0" role="slider" aria-label="Hours slept. Drag the moon to change it" aria-valuemin="0" aria-valuemax=${MAX} aria-valuenow=${log.sleep}
         onKeyDown=${nudge} onPointerDown=${(e) => { e.currentTarget.setPointerCapture(e.pointerId); set(e); }}
@@ -83,7 +85,7 @@ const PILLS = [['#ffc46b', '#fff3d6'], ['#8fbcff', '#eef5ff'], ['#ff9db0', '#ffe
 function Supplements({ log, names, add, days, logs }) {
   const taken = names.filter((n) => log.supplements[n]).length;
   return html`
-    <section class="card" data-glass="pane" data-perch="log:supplement">
+    <section class="card" data-glass="pane" data-perch="log:supplement" data-card="supplements">
       <header><h2>Supplements</h2><span class="tab">${taken === names.length ? 'all taken' : `${taken} of ${names.length}`}</span></header>
       <div class="tool-art pills">
         ${names.map((n, i) => {
@@ -107,7 +109,7 @@ function Reading({ log, target, add, days, logs }) {
   // Seen from the side: every page is one edge, and the read ones light up.
   const edges = Math.max(target, 20);
   return html`
-    <section class="card" data-glass="pane" data-perch="log:pages">
+    <section class="card" data-glass="pane" data-perch="log:pages" data-card="pages">
       <header><h2>Reading</h2><span class="tab">${log.pages >= target ? 'done' : `${target - log.pages} to go`}</span></header>
       <p class="big"><b>${log.pages}</b><span>of ${target}<br/>pages</span></p>
       <button class="tool-art edges" onClick=${() => read(1)} aria-label="Add a page">
@@ -123,7 +125,7 @@ function Steps({ log, target, add, days, logs }) {
   const p = Math.min(1, log.steps / target);
   const walk = (n) => { sound.tap(); add({ kind: 'steps', amount: n * 500 }); };
   return html`
-    <section class="card" data-glass="pane" data-perch="log:steps">
+    <section class="card" data-glass="pane" data-perch="log:steps" data-card="steps">
       <header><h2>Steps</h2><span class="tab">${Math.round(p * 100)}%</span></header>
       <p class="big"><b>${log.steps.toLocaleString('en-GB')}</b><span>of<br/>${target.toLocaleString('en-GB')}</span></p>
       <button class="tool-art" onClick=${() => walk(1)} aria-label="Add 500 steps">
@@ -144,11 +146,31 @@ export function Instruments({ ctx }) {
   const t = state.targets;
   const all = { log: logFor(state, today), logs: state.logs, add: (entry) => ctx.act({ type: 'log', day: today, entry }),
     days: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)) };
-  return html`<div class="deck">
-    <${Water} ...${all} target=${t.water} />
-    <${Sleep} ...${all} target=${t.sleep} />
-    <${Supplements} ...${all} names=${state.supplements} />
-    <${Reading} ...${all} target=${t.pages} />
-    <${Steps} ...${all} target=${t.steps} />
-  </div>`;
+  const builtin = {
+    water: () => html`<${Water} ...${all} target=${t.water} />`,
+    sleep: () => html`<${Sleep} ...${all} target=${t.sleep} />`,
+    supplements: () => html`<${Supplements} ...${all} names=${state.supplements} />`,
+    pages: () => html`<${Reading} ...${all} target=${t.pages} />`,
+    steps: () => html`<${Steps} ...${all} target=${t.steps} />`,
+  };
+  const pages = pagesOf(state);
+  const at = Math.max(0, Math.min(ctx.deckPage, pages.length - 1));
+  const page = pages[at] ?? [];
+  const turned = useRef(0);
+  const turn = (e) => {
+    if (pages.length < 2 || Date.now() - turned.current < 450 || Math.abs(e.deltaY + e.deltaX) < 8) return;
+    turned.current = Date.now();
+    ctx.turnDeck(Math.max(0, Math.min(pages.length - 1, at + Math.sign(e.deltaY + e.deltaX))));
+  };
+  return html`<div class="deck" key=${at} style=${`grid-template-columns:${columnsOf(page)}`} onWheel=${turn}>
+      ${page.map((card) => html`<${Slot} key=${card.kind === 'coded' ? `${card.id}.${card.version}` : card.id} ctx=${ctx} card=${card} builtin=${builtin} />`)}
+      ${!page.length && html`<p class="hint deck-empty">No cards here. Ask your AI to add some.</p>`}
+    </div>
+    ${pages.length > 1 && html`<nav class="deck-pages" aria-label="More cards">${pages.map((cards, i) => html`<button key=${i} aria-current=${i === at ? 'page' : undefined} aria-label=${cards.map((c) => c.name).join(', ')} onClick=${() => ctx.turnDeck(i)}></button>`)}</nav>`}`;
 }
+
+const Slot = ({ ctx, card, builtin }) => {
+  if (card.kind === 'tracker') return html`<${TrackerCard} ctx=${ctx} card=${card} />`;
+  if (card.kind === 'coded') return html`<${CodedCard} ctx=${ctx} card=${card} />`;
+  return builtin[card.id]();
+};

@@ -8,6 +8,7 @@ import { createVoice } from './voice.js';
 import { orbAt, paneOf, unitFor } from './geometry.js';
 import { finishedCount } from '../shared/state.mjs';
 import { iso } from '../shared/dates.mjs';
+import { pageWith } from '../shared/widgets.mjs';
 import { SKIES, nextSky, skyName } from './skies.js';
 import * as sound from './sound.js';
 
@@ -28,6 +29,8 @@ const ctx = {
   lifted: new Set(),
   focusBox: { current: null },
   act: (action) => send('do', action),
+  deckPage: 0, // which page of cards is showing
+  turnDeck: (page) => { ctx.deckPage = page; draw(); },
 };
 window.paneOrigin = () => { const p = paneOf(ctx.world, role); return { x: p.x, y: p.y }; };
 window.dayflockCtx = ctx;
@@ -90,8 +93,22 @@ const flights = startFlights(document.getElementById('flights'), {
   },
 });
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Turns to the page that holds a card. True when the page had to change. */
+function showCard(id) {
+  const page = pageWith(ctx.state, id);
+  if (page < 0 || page === ctx.deckPage) return false;
+  ctx.turnDeck(page);
+  return true;
+}
+
 /** Finds where things should land on this screen and tells the main process. */
-function answer({ arrivals }) {
+async function answer({ arrivals }) {
+  if (role === 'main' && ctx.live.view === 'today') {
+    const card = arrivals.flatMap((a) => a.perches).map((p) => p.match(/^(?:log|tracker):(.+)$/)?.[1]).find(Boolean);
+    if (card && showCard(card === 'supplement' ? 'supplements' : card)) await wait(60);
+  }
   const o = window.paneOrigin();
   const report = (id, rank, perch, el) => {
     const r = el.getBoundingClientRect();
@@ -223,7 +240,16 @@ const on = {
     dumpTimer = setTimeout(() => { clearDump(); }, 3400 + arrivals.length * 430);
     setTimeout(() => say(summary(results), true, 9000), 1200 + arrivals.length * 430);
   },
-  find: answer,
+  find(what) { answer(what); return false; },
+  // The connector wants a card on show, and maybe where it is, to take its picture.
+  async ask({ ticket, show, today }) {
+    if (today && ctx.live.view !== 'today') { send('view', 'today'); await wait(1300); }
+    const moved = show ? showCard(show) : false;
+    if (!today) { send('answer', { ticket, value: true }); return; }
+    await wait(moved ? 1300 : 700);
+    const r = document.querySelector(`[data-card="${CSS.escape(show)}"]`)?.getBoundingClientRect();
+    send('answer', { ticket, value: r ? { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) } : null });
+  },
   flights(list) {
     const now = performance.timeOrigin + performance.now();
     const s = orbAt(ctx.world, ctx.live, now);

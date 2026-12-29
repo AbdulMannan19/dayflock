@@ -1,4 +1,4 @@
-import { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, net, protocol, screen, session } from 'electron';
+import { app, BaseWindow, BrowserWindow, WebContentsView, clipboard, ipcMain, net, protocol, screen, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,6 +7,9 @@ import { openStore } from './store.mjs';
 import { applyDump, newId, reduce } from '../shared/state.mjs';
 import { parseDump } from '../shared/parse.mjs';
 import { iso } from '../shared/dates.mjs';
+import { openBridge } from '../connector/bridge.mjs';
+import { runTool } from '../connector/run.mjs';
+import { widgetPage } from './widget-page.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DATA = process.env.DAYFLOCK_DATA ?? path.join(ROOT, 'data');
@@ -28,8 +31,10 @@ protocol.registerSchemesAsPrivileged([
 if (!FAKE && !app.requestSingleInstanceLock()) app.quit();
 
 let store;
+let closeBridge = null;
 let windows = []; // { win, panes: [{ role, rect, contents, view? }] }
 let undo = null;
+let undoFor = 0; // when an AI last changed something, so one request of many steps is undone in one go
 let fullscreen = !WINDOWED;
 
 // Shared by every screen, but never saved.
@@ -77,10 +82,14 @@ const webPreferences = {
   preload: path.join(ROOT, 'src/preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false,
 };
 const PAGE = 'app://dayflock/src/ui/index.html';
+const WIDGET = 'app://dayflock/widget/';
 
 function watch(contents, role) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (e) => e.preventDefault());
+  // Coded widgets live in frames. They may only ever show their own page, and can't open connections to other computers.
+  contents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(WIDGET)) e.preventDefault(); });
+  contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') { e.preventDefault(); toggleFullscreen(); }
@@ -201,9 +210,74 @@ function finishSearch() {
 
 const today = () => iso(new Date());
 
+/** Asks the main screen to do something and waits for its answer, for example to turn to a card's page. */
+const asked = new Map();
+let askId = 0;
+const askMain = (what, wait = 4000) => new Promise((resolve) => {
+  const main = panes().find((p) => p.role === 'main')?.contents;
+  if (!main || main.isDestroyed()) { resolve(null); return; }
+  const ticket = ++askId;
+  const timer = setTimeout(() => { asked.delete(ticket); resolve(null); }, wait);
+  asked.set(ticket, (value) => { clearTimeout(timer); asked.delete(ticket); resolve(value); });
+  main.send('app', 'ask', { ticket, ...what });
+});
+
+// ---------- the connector: an AI asking for something ----------
+
+const problems = new Map(); // coded widget id -> { version, list }
+const problemsOf = (id) => problems.get(id)?.list ?? [];
+
+/** "claude-code" and "claude-ai" are both just Claude to the person reading the message. */
+const nameOf = (client) => {
+  const said = String(client ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 24);
+  return /claude/i.test(said) ? 'Claude' : said ? said[0].toUpperCase() + said.slice(1) : 'Your AI';
+};
+
+async function picture({ widget, screen: role = 'main' }) {
+  if (widget && !store.get().deck.includes(widget)) throw new Error(`"${widget}" is not on show. Use arrange_widgets to show it.`);
+  const at = await askMain({ show: widget ?? null, today: Boolean(widget) });
+  if (widget && !at) throw new Error('That widget could not be found on screen. If the person is talking to Dayflock, try again in a moment.');
+  const pane = panes().find((p) => p.role === role) ?? panes().find((p) => p.role === 'main');
+  const shot = await pane.contents.capturePage(widget ? at : undefined);
+  const { width } = shot.getSize();
+  const image = width > 1600 ? shot.resize({ width: 1600, quality: 'best' }) : shot;
+  return { image: image.toPNG().toString('base64'), text: widget && problemsOf(widget).length ? `Errors: ${problemsOf(widget).join('; ')}` : '' };
+}
+
+async function answerAI({ tool, args = {}, client }) {
+  const who = nameOf(client);
+  if (tool === 'see_screen') return picture(args);
+  if (tool === 'undo') {
+    if (!undoFor || !undo) throw new Error('There is nothing of yours to undo.');
+    handlers.undo();
+    return { text: 'Undone.' };
+  }
+  const before = store.get();
+  const { state, data, text, say, show, arrivals = [] } = runTool(tool, args, before, { today: today(), problems: problemsOf });
+  if (state === before) return { text: text ?? JSON.stringify(data, null, 1) };
+  if (!undoFor || Date.now() - undoFor > 60000) undo = before;
+  undoFor = Date.now();
+  store.set(state);
+  pushState();
+  if (say) broadcast('toast', { text: `${who} ${say}`, undo: true });
+  if (tool === 'save_widget') problems.delete(data.id);
+  if (show) await askMain({ show });
+  if (arrivals.length) sendBirds(arrivals, { gap: 260 });
+  if (tool !== 'save_widget') return { text: text ?? JSON.stringify(data, null, 1) };
+  // Give the new code a moment to run, so its errors can go straight back to whoever wrote it.
+  await new Promise((done) => setTimeout(done, 1200));
+  const list = problems.get(data.id)?.version === data.version ? problemsOf(data.id) : [];
+  const seen = live.view === 'today' && state.deck.includes(data.id);
+  return { text: JSON.stringify({ ...data, errors: list, ...(!seen && { note: 'Not checked: the Today page is not on screen. see_screen will open it.' }) }, null, 1) };
+}
+
+const PROMPT = `Connect to Dayflock, the planner app on my computer, and then help me set it up around my life.
+Start by reading this file: ${path.join(ROOT, 'PROMPT.md').replaceAll('\\', '/')}`;
+
 const handlers = {
   do(action) {
     const before = store.get();
+    undoFor = 0;
     let next = action;
     if (action.type === 'item/add' && !action.item.id) next = { ...action, item: { ...action.item, id: newId() } };
     if (action.type === 'example') next = { ...action, day: today() };
@@ -218,7 +292,8 @@ const handlers = {
     if (action.type === 'settings' && 'third' in action.change) layout();
   },
   dump({ text }) {
-    const results = parseDump(text, new Date());
+    undoFor = 0;
+    const results = parseDump(text, new Date(), store.get().trackers);
     if (!results.length) { broadcast('dump', { text, results: [], at: Date.now() }); return; }
     undo = store.get();
     const { state, arrivals } = applyDump(undo, results, today());
@@ -231,6 +306,7 @@ const handlers = {
     if (!undo) return;
     store.set(undo);
     undo = null;
+    undoFor = 0;
     pushState();
     broadcast('toast', { text: 'Undone' });
   },
@@ -241,6 +317,16 @@ const handlers = {
   },
   fly(flight) { broadcast('flights', [{ t0: Date.now(), dur: 1700, side: 1, ...flight }]); },
   view: setView,
+  answer({ ticket, value }) { asked.get(ticket)?.(value); },
+  problem({ id, version, message }) {
+    const known = problems.get(id);
+    const list = known?.version === version ? known.list : [];
+    if (list.length < 10 && !list.includes(message)) problems.set(id, { version, list: [...list, String(message).slice(0, 400)] });
+  },
+  connect() {
+    clipboard.writeText(PROMPT);
+    broadcast('toast', { text: 'Copied. Paste it into Claude Code or another AI on this computer' });
+  },
   day(day) { setLive({ day }); },
   listening(on) {
     if (on) setView('today');
@@ -273,13 +359,16 @@ ipcMain.on('ui', (e, channel, data) => {
 
 app.on('second-instance', () => { for (const w of windows) { w.win.show(); w.win.focus(); } });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); });
+app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); });
 
 app.whenReady().then(async () => {
   store = openStore(DATA);
+  closeBridge = openBridge(DATA, answerAI);
   const allowed = ['src', 'node_modules'].map((d) => path.join(ROOT, d) + path.sep);
   protocol.handle('app', async (req) => {
-    const file = path.normalize(path.join(ROOT, decodeURIComponent(new URL(req.url).pathname)));
+    const { pathname } = new URL(req.url);
+    if (req.url.startsWith(WIDGET)) return widgetPage(store.get().coded.find((c) => c.id === pathname.split('/')[2]));
+    const file = path.normalize(path.join(ROOT, decodeURIComponent(pathname)));
     if (!allowed.some((a) => file.startsWith(a)) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString());
     const type = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm' }[path.extname(file)];
@@ -289,8 +378,8 @@ app.whenReady().then(async () => {
   });
   // The microphone is the only permission Dayflock ever needs.
   const micOnly = (permission) => permission === 'media' || permission === 'audioCapture';
-  session.defaultSession.setPermissionRequestHandler((_c, permission, done) => done(micOnly(permission)));
-  session.defaultSession.setPermissionCheckHandler((_c, permission) => micOnly(permission));
+  session.defaultSession.setPermissionRequestHandler((_c, permission, done, details) => done(details.isMainFrame && micOnly(permission)));
+  session.defaultSession.setPermissionCheckHandler((_c, permission, _origin, details) => details.isMainFrame && micOnly(permission));
 
   layout();
   let t;

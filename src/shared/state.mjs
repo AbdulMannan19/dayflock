@@ -1,5 +1,6 @@
 // All planner data lives in one plain object. Every change goes through reduce().
 import { addDays, daysBetween, iso, weekday, weekOf, toMinutes } from './dates.mjs';
+import { DECK, isBuiltin, valueOn } from './widgets.mjs';
 
 export const AREAS = [
   { id: 'body', name: 'Body' }, { id: 'mind', name: 'Mind' }, { id: 'growth', name: 'Growth' },
@@ -25,6 +26,10 @@ export const emptyState = () => ({
   notes: [],
   areas: Object.fromEntries(AREAS.map((a) => [a.id, 5])),
   logs: {},
+  trackers: [], // things you added yourself: { id, name, unit, goal, start, step, keeps, look, size, colour, words }
+  entries: {}, // { [tracker]: { [day]: number } }
+  coded: [], // widgets with their own code: { id, name, size, full, html, saved, version }
+  deck: DECK, // which cards are on show, in order
 });
 
 export const logFor = (state, day) => ({ ...EMPTY_LOG, ...(state.logs[day] ?? {}) });
@@ -75,6 +80,29 @@ export function addLog(state, day, entry) {
   }
 }
 
+const tidy = (n) => Math.round(clamp(n, -1e7, 1e7) * 1000) / 1000;
+
+/** Adds to or sets one number on one day, for built-in trackers and your own. */
+export function track(state, { id, day, value, how }) {
+  if (['water', 'sleep', 'pages', 'steps'].includes(id)) {
+    const amount = how === 'set' && id !== 'sleep' ? value - logFor(state, day)[id] : value;
+    return addLog(state, day, { kind: id, amount: how === 'add' && id === 'sleep' ? logFor(state, day).sleep + value : amount });
+  }
+  const tracker = state.trackers.find((t) => t.id === id);
+  if (!tracker) return state;
+  const adding = (how ?? (tracker.keeps === 'latest' ? 'set' : 'add')) === 'add';
+  const sum = tidy(adding ? (valueOn(state, tracker, day) ?? tracker.start ?? 0) + value : value);
+  const next = tracker.look === 'habit' ? clamp(Math.round(sum), 0, 1) : sum;
+  return { ...state, entries: { ...state.entries, [id]: { ...state.entries[id], [day]: next } } };
+}
+
+const put = (list, thing) => (list.some((x) => x.id === thing.id) ? patch(list, thing.id, (x) => ({ ...x, ...thing })) : [...list, thing]);
+const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
+const shown = (state, id) => (state.deck.includes(id) ? state.deck : [...state.deck, id]);
+
+/** Your own trackers and widgets stay when the example day comes or goes. */
+const own = (state) => ({ settings: state.settings, trackers: state.trackers, coded: state.coded, deck: state.deck });
+
 export function reduce(state, action) {
   switch (action.type) {
     case 'item/add': return { ...state, items: [...state.items, { done: {}, ...action.item }] };
@@ -107,8 +135,24 @@ export function reduce(state, action) {
     case 'log': return addLog(state, action.day, action.entry);
     case 'area/set': return { ...state, areas: { ...state.areas, [action.area]: clamp(Math.round(action.score), 1, 10) } };
     case 'settings': return { ...state, settings: { ...state.settings, ...action.change } };
-    case 'example': return { ...exampleState(action.day), settings: state.settings };
-    case 'fresh': return { ...emptyState(), settings: state.settings };
+    case 'targets': return { ...state, targets: { ...state.targets, ...action.change } };
+    case 'supplements': return { ...state, supplements: action.names };
+    case 'track': return track(state, action);
+    case 'track/clear': return { ...state, entries: { ...state.entries, [action.id]: without(state.entries[action.id] ?? {}, action.day) } };
+    case 'tracker/save': return { ...state, trackers: put(state.trackers, action.tracker), deck: shown(state, action.tracker.id) };
+    case 'coded/save': return { ...state, coded: put(state.coded, action.widget), deck: shown(state, action.widget.id) };
+    case 'coded/keep': return { ...state, coded: patch(state.coded, action.id, (c) => ({ ...c, saved: action.saved })) };
+    // Built-in cards can only be hidden. Your own are removed along with what they kept.
+    case 'widget/remove': {
+      const deck = state.deck.filter((id) => id !== action.id);
+      if (isBuiltin(action.id)) return { ...state, deck };
+      return { ...state, deck, trackers: state.trackers.filter((t) => t.id !== action.id),
+        coded: state.coded.filter((c) => c.id !== action.id), entries: without(state.entries, action.id) };
+    }
+    case 'deck': return { ...state, deck: [...new Set(action.ids)] };
+    case 'example': return { ...exampleState(action.day), ...own(state), entries: state.entries };
+    // Nothing in the example day uses your own trackers, so numbers you logged next to it are real.
+    case 'fresh': return { ...emptyState(), ...own(state), entries: state.example ? state.entries : {} };
     default: return state;
   }
 }
@@ -129,6 +173,9 @@ export function applyDump(state, results, today) {
     } else if (r.type === 'note') {
       next = reduce(next, { type: 'note/add', note: { id, text: r.title, day: today } });
       arrivals.push({ id, seg, area: 'mind', perches: [`note:${id}`, 'tab:notes'] });
+    } else if (r.kind === 'tracker') {
+      next = track(next, { id: r.id, day: today, value: r.amount });
+      arrivals.push({ id, seg, area: 'body', perches: [`tracker:${r.id}`, 'tab:today'] });
     } else {
       next = addLog(next, today, r);
       const area = { water: 'growth', sleep: 'mind', pages: 'work' }[r.kind] ?? 'body';

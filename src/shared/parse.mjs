@@ -6,9 +6,9 @@ import { iso, toTime, weekday, addDays } from './dates.mjs';
 const WORDS = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
-  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, couple: 2, few: 3,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, couple: 2, few: 3,
 };
-const NUM = String.raw`(?:\d[\d,]*(?:\.\d+)?k?|(?:twenty|thirty|forty|fifty|sixty)[- ](?:one|two|three|four|five|six|seven|eight|nine)|${Object.keys(WORDS).join('|')})`;
+const NUM = String.raw`(?:\d[\d,]*(?:\.\d+)?k?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](?:one|two|three|four|five|six|seven|eight|nine)|${Object.keys(WORDS).join('|')})`;
 
 const toNumber = (s) => {
   if (!s) return 1;
@@ -66,8 +66,26 @@ const LOGS = [
 
 const FUTURE = /\b(tomorrow|tonight|later|next|every|daily|monday|tuesday|wednesday|thursday|friday|saturday|sunday|goal|this year|need to|want to|have to|remind)\b/i;
 
-const readLog = (s) => {
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+const FIGURE = NUM.replace('|a|an|', '|');
+
+/** Reads "I weigh 78.4 kilos" when you have a weight tracker. */
+const readTracker = (s, trackers) => {
+  for (const t of trackers) {
+    const names = [t.name, ...(t.words ?? [])].map(escape).join('|');
+    if (!new RegExp(`(?<![a-z])(?:${names})(?![a-z])`, 'i').test(s)) continue;
+    const units = t.unit ? [t.unit, { kg: 'kilos?', g: 'grams?', lb: 'pounds?', km: 'k(?:ilometres?|ilometers?)', min: 'min(?:ute)?s?', h: 'hours?' }[t.unit]].filter(Boolean).map((u, i) => (i ? u : escape(u))).join('|') : null;
+    const m = (units && s.match(new RegExp(`\\b(${FIGURE})\\s*(?:${units})(?![a-z])`, 'i'))) ?? s.match(new RegExp(`\\b(${FIGURE})\\b`, 'i'));
+    if (m) return { kind: 'tracker', id: t.id, amount: toNumber(m[1]) };
+    if (t.look === 'habit') return { kind: 'tracker', id: t.id, amount: 1 };
+  }
+  return null;
+};
+
+const readLog = (s, trackers = []) => {
   if (FUTURE.test(s)) return null;
+  const own = readTracker(s, trackers);
+  if (own) return own;
   for (const [re, make] of LOGS) {
     const m = s.match(re);
     const out = m && make(m, s);
@@ -158,10 +176,10 @@ function readWhen(text, now) {
 
 // ---------- splitting one long ramble into separate thoughts ----------
 
-const hasSignal = (s, now) => readLog(s) || STARTER.test(s.replace(FILLER, '')) || chrono.parse(s, now).length > 0
+const hasSignal = (s, now, trackers) => readLog(s, trackers) || STARTER.test(s.replace(FILLER, '')) || chrono.parse(s, now).length > 0
   || /\b(?:at|around)\s+\d/i.test(s);
 
-export function splitThoughts(text, now = new Date()) {
+export function splitThoughts(text, now = new Date(), trackers = []) {
   const sentences = text
     .replace(/\b([ap])\.\s?m\./gi, '$1m')
     // Speech recognition often hears "gym" as the name Jim.
@@ -176,7 +194,7 @@ export function splitThoughts(text, now = new Date()) {
     const seps = [...sentence.matchAll(/,\s*(?:and\s+)?(?:then\s+|also\s+)?|\s+(?:and then|then|and also|also|plus)\s+|\s+and\s+/gi)].map((m) => m[0]);
     let cur = null;
     bits.forEach((bit, i) => {
-      const joinsOn = cur !== null && (!hasSignal(bit, now) || /^a half\b/i.test(bit)
+      const joinsOn = cur !== null && (!hasSignal(bit, now, trackers) || /^a half\b/i.test(bit)
         || /\b(?:every|each|on|between|from)$/i.test(cur) || onlyWhen(bit, now));
       if (joinsOn) cur += seps[i - 1] + bit;
       else {
@@ -196,19 +214,20 @@ const onlyWhen = (s, now) => {
 };
 
 /**
+ * @param trackers the person's own trackers, so their names can be said out loud
  * @returns {Array<{type:'item'|'log'|'goal'|'note', source:string}>} in the order they were said
  */
-export function parseDump(text, now = new Date()) {
+export function parseDump(text, now = new Date(), trackers = []) {
   const today = iso(now);
   const results = [];
   let carry = { sentence: -1, date: null };
 
-  for (const { text: raw, sentence } of splitThoughts(text, now)) {
+  for (const { text: raw, sentence } of splitThoughts(text, now, trackers)) {
     const source = raw.trim();
     const said = source.replace(FILLER, '').trim();
     if (!said || /^(?:thanks?(?: you)?|that'?s (?:it|all|everything)|bye|okay|ok)[.!]*$/i.test(said)) continue;
 
-    const log = readLog(said);
+    const log = readLog(said, trackers);
     if (log) { results.push({ type: 'log', source, ...log }); continue; }
 
     if (NOTE.test(said)) {

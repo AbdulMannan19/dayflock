@@ -74,6 +74,7 @@ function Menu({ ctx, close }) {
       <div class="sheet menu" role="menu">
         <button role="menuitem" onClick=${run(() => window.dayflock.send('fullscreen'))}>${fullscreen ? 'Leave full screen' : 'Go full screen'}<kbd>F11</kbd></button>
         ${screens > 2 && html`<button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { third: !state.settings.third } }))}>${state.settings.third ? 'Turn off the extra screen' : 'Use the extra screen too'}</button>`}
+        <button role="menuitem" onClick=${run(() => window.dayflock.send('connect'))}>Connect your AI</button>
         <button role="menuitem" onClick=${run(() => ctx.act({ type: 'example' }))}>Load the example day</button>
         <button role="menuitem" onClick=${run(() => ctx.act({ type: 'fresh' }))}>Clear everything</button>
         <button role="menuitem" onClick=${run(() => window.dayflock.send('quit'))}>Quit Dayflock<kbd>Ctrl Q</kbd></button>

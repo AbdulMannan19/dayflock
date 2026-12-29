@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "dayflock": { "command": "node", "args": ["src/connector/server.mjs"] }
+  }
+}
