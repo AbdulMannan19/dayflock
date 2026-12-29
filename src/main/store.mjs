@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { emptyState, exampleState } from '../shared/state.mjs';
+import { iso } from '../shared/dates.mjs';
+import { emptyState, exampleLogs, exampleState } from '../shared/state.mjs';
 
 /** Keeps the planner in one JSON file. Writes go to a temporary file first, so a crash can't leave half a file. */
 export function openStore(dir) {
@@ -11,6 +12,7 @@ export function openStore(dir) {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     const base = emptyState();
     state = { ...base, ...saved, settings: { ...base.settings, ...saved.settings } };
+    if (state.example) state.logs = { ...exampleLogs(iso(new Date())), ...state.logs };
   } catch (err) {
     if (err.code !== 'ENOENT') {
       fs.renameSync(file, `${file}.unreadable-${Date.now()}`);

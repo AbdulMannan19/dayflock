@@ -17,7 +17,7 @@ export function Editor({ item, day, act, close }) {
   };
   return html`
     <div class="veil" onPointerDown=${(e) => e.target === e.currentTarget && close()}>
-      <form class="slip editor" onSubmit=${save} role="dialog" aria-label="Edit plan">
+      <form class="sheet editor" onSubmit=${save} role="dialog" aria-label="Edit plan">
         <button type="button" class="slip-close" onClick=${close} aria-label="Close"><${Icon} name="close" /></button>
         <input ref=${first} class="editor-title" value=${draft.title} onInput=${set('title')} aria-label="What" />
         <div class="editor-row">

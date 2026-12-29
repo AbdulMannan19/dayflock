@@ -7,9 +7,6 @@ export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) /
 export const mix = (a, b, t) => a + (b - a) * t;
 
 export const VIEW_TIME = 1100;
-/** How far down the main screen the horizon sits in each view. */
-export const HORIZON = { today: 0.6, week: 0.17, year: 0.8, notes: 0.17 };
-
 export const paneOf = (world, role) => world.find((p) => p.role === role);
 
 /** The unit every size is built from: 16 px on a 2048 by 1152 main screen. */
@@ -19,30 +16,32 @@ export const unitFor = (role, w, h) => {
   return Math.max(8, Math.min(w / 44, h / 130));
 };
 
-/** The day screen is on the right of the main one, so mirror the layout: the sun sits nearest the day. */
+/** True when the day screen is to the right of the main one. */
 export const isFlipped = (world) => {
   const main = paneOf(world, 'main');
   const day = paneOf(world, 'day');
   return Boolean(main && day && day.x >= main.x + main.w / 2);
 };
 
-export function horizonAt(live, now) {
-  const t = ease((now - live.viewAt) / VIEW_TIME);
-  return mix(HORIZON[live.viewFrom] ?? HORIZON.today, HORIZON[live.view], t);
-}
-
-const SUN_X = { today: 0.3, week: 0.3, year: 0.37, notes: 0.3 };
-
-export function sunAt(world, live, now) {
+/** The glass orb you talk to: large in the open space on Today, docked in the bar on other pages. */
+export function orbAt(world, live, now) {
   const main = paneOf(world, 'main') ?? world[0];
   const u = unitFor('main', main.w, main.h);
+  const spot = (view) => (view === 'today'
+    ? { x: main.w * 0.57, y: 8 * u + (main.h - 39 * u) / 2, r: 7.6 * u }
+    : { x: main.w - 24 * u, y: 4.8 * u, r: 2.5 * u });
+  const a = spot(live.viewFrom);
+  const b = spot(live.view);
   const t = ease((now - live.viewAt) / VIEW_TIME);
-  let fx = mix(SUN_X[live.viewFrom] ?? 0.3, SUN_X[live.view], t);
-  if (isFlipped(world)) fx = 1 - fx;
-  const rise = ease((now - live.launched) / 2600);
-  const lift = live.listening ? ease((now - live.listeningAt) / 900) : 1 - ease((now - live.listeningAt) / 900);
-  const y = main.y + main.h * horizonAt(live, now) - u * (1.5 + 7 * lift) + (1 - rise) * u * 16;
-  return { x: main.x + main.w * fx, y, r: u * 8.4, u };
+  const talk = live.listening ? ease((now - live.listeningAt) / 900) : 1 - ease((now - live.listeningAt) / 900);
+  return { x: main.x + mix(a.x, b.x, t), y: main.y + mix(a.y, b.y, t), r: mix(a.r, b.r, t) * (1 + 0.12 * talk), u };
+}
+
+/** Where the photo sits, in desktop coordinates: it fills each screen, framed around the scene's focus. */
+export function wallFor(pane, aspect, focus) {
+  const w = Math.max(pane.w, pane.h * aspect);
+  const h = w / aspect;
+  return [pane.x - (w - pane.w) * focus[0], pane.y - (h - pane.h) * focus[1], w, h];
 }
 
 /** The two places the flock likes to be, as centre and reach. */
@@ -50,7 +49,7 @@ export function roosts(world) {
   const main = paneOf(world, 'main') ?? world[0];
   const day = paneOf(world, 'day') ?? main;
   return {
-    a: [main.x + main.w * (isFlipped(world) ? 0.6 : 0.4), main.y + main.h * 0.27, main.w * 0.36, main.h * 0.17],
+    a: [main.x + main.w * 0.52, main.y + main.h * 0.3, main.w * 0.36, main.h * 0.16],
     b: [day.x + day.w * 0.5, day.y + day.h * 0.42, day.w * 0.3, day.h * 0.3],
     start: [day.x + (isFlipped(world) ? day.w * 1.5 : -day.w * 0.5), day.y + day.h * 1.15],
   };

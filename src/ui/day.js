@@ -1,5 +1,5 @@
-// The tall screen: one day as a telegraph pole. Each wire is an hour, each bird is something you said.
-import { html, useState, Bird, Hills, Icon, COLOURS } from './ui.js';
+// The tall screen: one day as telegraph wires on glass. Each wire is an hour, each bird is something you said.
+import { html, useState, Bird, Icon, COLOURS, Ring } from './ui.js';
 import { startDrag } from './drag.js';
 import { Editor } from './editor.js';
 import { clock, flockCentre } from './geometry.js';
@@ -63,10 +63,10 @@ export function DayPane({ ctx }) {
           <p>${date.getDate()} ${MONTH_NAMES[date.getMonth()]}${near ? `, ${near.toLowerCase()}` : ''}</p>
         </div>
         <div class="day-score">
-          ${items.length ? html`<strong>${finished}<span>/${items.length}</span></strong><p>done</p>` : null}
+          ${items.length ? html`<${Ring} part=${finished / items.length}><b>${finished}</b><span>of ${items.length}</span><//>` : null}
         </div>
       </header>
-      <nav class="strip" aria-label="Days of this week">
+      <nav class="strip" data-glass="pane" aria-label="Days of this week">
         <button class="strip-step" onClick=${() => go(addDays(day, -7))} aria-label="Week before"><${Icon} name="back" /></button>
         ${weekOf(day).map((d) => {
     const list = state.items.filter((i) => happensOn(i, d) && !isDone(i, d));
@@ -78,8 +78,7 @@ export function DayPane({ ctx }) {
   })}
         <button class="strip-step" data-perch="later" onClick=${() => go(addDays(day, 7))} aria-label="Week after"><${Icon} name="next" /></button>
       </nav>
-      <section class="wires" data-drop=${day} data-h0=${h0} data-h1=${h1} style=${`--rows:${rows.length}`} aria-label="Hours">
-        <div class="pole"></div>
+      <div class="timeline" data-glass="pane"><section class="wires" data-drop=${day} data-h0=${h0} data-h1=${h1} style=${`--rows:${rows.length}`} aria-label="Hours">
         ${day === today && nowAt > 0 && nowAt < 1 && html`<div class="now" style=${`top:${nowAt * 100}%`}><b></b></div>`}
         ${rows.map((h) => {
     const here = timed.filter((i) => Math.floor(toMinutes(i.time) / 60) === h);
@@ -90,9 +89,8 @@ export function DayPane({ ctx }) {
             <div class="wire-plans">${here.map((i) => html`<${Plan} key=${i.id} item=${i} day=${day} ctx=${ctx} open=${setEditing} />`)}</div>
           </div>`;
   })}
-      </section>
-      <section class="loose" data-drop=${day} data-untimed="1" data-perch="ground">
-        <${Hills} seed=${4} wide=${1} />
+      </section></div>
+      <section class="loose" data-glass="pane" data-drop=${day} data-untimed="1" data-perch="ground">
         <div class="loose-in">
           <h2>Any time</h2>
           <div class="loose-plans">
@@ -114,8 +112,7 @@ export function ThirdPane({ ctx }) {
     <main class="third">
       <div class="third-clock"><span>${now.getHours() % 12 || 12}</span><span>${String(now.getMinutes()).padStart(2, '0')}</span></div>
       <p class="third-date">${DAY_NAMES[now.getDay()]} ${now.getDate()} ${MONTH_NAMES[now.getMonth()]}</p>
-      <section class="third-next">
-        <${Hills} seed=${9} wide=${1} />
+      <section class="third-next" data-glass="pane">
         <div class="third-list">
           ${next.length ? next.map((i) => html`<div class="third-item"><${Bird} area=${i.area} /><div><b>${i.title}</b><span>${niceTime(i.time)}</span></div></div>`)
     : html`<p class="hint">Nothing else today.</p>`}

@@ -1,9 +1,11 @@
 // The wide screen: sky, sun and the ground with your instruments.
-import { html, useEffect, useRef, useState, Bird, Hills, Icon, COLOURS } from './ui.js';
+import { html, useEffect, useRef, useState, Bird, Icon, COLOURS } from './ui.js';
 import { Instruments } from './instruments.js';
-import { Notes, Rays, Week, Year, planYear } from './views.js';
-import { HORIZON } from './geometry.js';
-import { SKIES } from './skies.js';
+import { Notes, Week, Year, planYear } from './views.js';
+import { nextSky, SKIES } from './skies.js';
+import { isDone, itemsOn } from '../shared/state.mjs';
+import { DAY_NAMES, MONTH_NAMES, addDays, niceTime, toMinutes } from '../shared/dates.mjs';
+import * as sound from './sound.js';
 
 const TRY = [
   'Dentist Tuesday at 4pm',
@@ -35,7 +37,7 @@ function Transcript({ ctx }) {
   </div>`;
 }
 
-const sizeFor = (text) => `font-size:${text.length < 40 ? 6.4 : text.length < 100 ? 4.8 : text.length < 200 ? 3.7 : text.length < 330 ? 3 : 2.4}rem`;
+const sizeFor = (text) => `font-size:${text.length < 40 ? 6 : text.length < 100 ? 4.2 : text.length < 200 ? 3.2 : text.length < 330 ? 2.65 : 2.1}rem`;
 
 function Hero({ ctx }) {
   const { live, dump } = ctx;
@@ -50,9 +52,10 @@ function Hero({ ctx }) {
   }
   return html`
     <div class="hero">
+      <p class="date">${DAY_NAMES[ctx.now.getDay()]} ${ctx.now.getDate()} ${MONTH_NAMES[ctx.now.getMonth()]}</p>
       <h1>Say it all<br/>out loud</h1>
-      <p class="lead">Press space and talk. Each thing you say flies to its place.</p>
-      <form class="type" onSubmit=${send}>
+      <p class="lead">Press space and talk. Each thought flies to its place.</p>
+      <form class="type" data-glass="thin" onSubmit=${send}>
         <input ref=${box} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Or type it here" aria-label="Type your plans" />
         <button aria-label="Add"><${Icon} name="plus" /></button>
       </form>
@@ -68,7 +71,7 @@ function Menu({ ctx, close }) {
   const run = (fn) => () => { fn(); close(); };
   return html`
     <div class="veil is-clear" onPointerDown=${(e) => e.target === e.currentTarget && close()}>
-      <div class="slip menu" role="menu">
+      <div class="sheet menu" role="menu">
         <button role="menuitem" onClick=${run(() => window.dayflock.send('fullscreen'))}>${fullscreen ? 'Leave full screen' : 'Go full screen'}<kbd>F11</kbd></button>
         ${screens > 2 && html`<button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { third: !state.settings.third } }))}>${state.settings.third ? 'Turn off the extra screen' : 'Use the extra screen too'}</button>`}
         <button role="menuitem" onClick=${run(() => ctx.act({ type: 'example' }))}>Load the example day</button>
@@ -78,36 +81,61 @@ function Menu({ ctx, close }) {
     </div>`;
 }
 
+const until = (mins) => (mins <= 0 ? 'now' : mins < 60 ? `in ${mins} min` : `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`);
+
+function Next({ ctx }) {
+  const { state, today, now } = ctx;
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const left = itemsOn(state, today).filter((i) => i.time && !isDone(i, today) && toMinutes(i.time) >= mins - 15).map((i) => ({ ...i, on: 'today', wait: until(toMinutes(i.time) - mins) }));
+  const later = itemsOn(state, addDays(today, 1)).filter((i) => i.time).map((i) => ({ ...i, on: 'tomorrow', wait: 'tomorrow' }));
+  const [first, ...rest] = [...left, ...later].slice(0, 4);
+  return html`<section class="card next" data-glass="pane">
+    <header><h2>Next up</h2>${first && html`<span class="tab">${first.wait}</span>`}</header>
+    ${first ? html`<p class="next-first" style=${`--c:${COLOURS[first.area]}`}><b>${first.title}</b><span>${niceTime(first.time)}</span></p>
+      <ul>${rest.map((i) => html`<li style=${`--c:${COLOURS[i.area]}`}><i></i><b>${i.title}</b><span>${i.on === 'tomorrow' ? 'tomorrow, ' : ''}${niceTime(i.time)}</span></li>`)}</ul>`
+    : html`<p class="hint">Nothing planned. Say what is coming up.</p>`}
+  </section>`;
+}
+
+function Aims({ ctx }) {
+  const { state, now } = ctx;
+  const done = state.goals.filter((g) => g.done).length;
+  const list = [...state.goals].reverse().sort((a, b) => a.done - b.done).slice(0, 3);
+  return html`<section class="card aims" data-glass="pane">
+    <header><h2>${planYear(now)}</h2>${state.goals.length > 0 && html`<span class="tab">${done} of ${state.goals.length} reached</span>`}</header>
+    <ul>${list.map((g) => html`<li key=${g.id} data-perch=${`goal:${g.id}`} class=${`${g.done ? 'is-done' : ''} ${ctx.incoming.has(g.id) ? 'is-coming' : ''}`} style=${`--c:${COLOURS[g.area]}`}>
+      <button class="tick-box" aria-pressed=${g.done} aria-label=${`Reached: ${g.title}`} onClick=${() => { sound.tap(); ctx.act({ type: 'goal/toggle', id: g.id }); }}>${g.done && html`<${Icon} name="check" />`}</button>
+      <b>${g.title}</b></li>`)}
+      ${!list.length && html`<li class="hint">Say “this year I want to…”</li>`}</ul>
+  </section>`;
+}
+
 export function MainPane({ ctx }) {
   const { state, live, now, toast } = ctx;
   const [menu, setMenu] = useState(false);
   const view = live.view;
   const tabs = [['today', 'Today'], ['week', 'Week'], ['year', String(planYear(now))], ['notes', 'Notes']];
   const settings = (change) => ctx.act({ type: 'settings', change });
-  const names = Object.keys(SKIES);
-  const nextSky = names[(names.indexOf(state.settings.sky) + 1) % names.length];
+  const after = nextSky(ctx.sky);
   return html`
-    <main class=${`wide view-${view} ${live.listening ? 'is-listening' : ''}`} style=${`--horizon:${HORIZON[view] * 100}%`}>
-      ${view === 'year' && html`<${Rays} ctx=${ctx} />`}
-      ${view === 'today' && html`<${Hero} ctx=${ctx} />`}
-      ${view === 'year' && html`<${Year} ctx=${ctx} />`}
-      <div class="ground"><${Hills} seed=${2} /><div class="ground-in">
-        ${view === 'today' && html`<${Instruments} ctx=${ctx} />`}
-        ${view === 'week' && html`<${Week} ctx=${ctx} />`}
-        ${view === 'notes' && html`<${Notes} ctx=${ctx} />`}
-        ${view === 'year' && html`<p class="ground-line">Drag a ray to show how that part of life is going.</p>`}
-      </div></div>
-      <button class="sun" onClick=${ctx.talk} aria-pressed=${live.listening} aria-label=${live.listening ? 'Stop listening' : 'Start talking'}><${Icon} name=${live.listening ? 'stop' : 'mic'} /></button>
+    <main class=${`wide view-${view} ${live.listening ? 'is-listening' : ''}`}>
       <header class="bar">
-        <div class="brand"><${Bird} area="work" /><span>Dayflock</span>
+        <div class="brand"><${Bird} area="growth" /><span>Dayflock</span>
           ${state.example && view === 'today' && html`<p class="example">Example day. <button class="plain" onClick=${() => ctx.act({ type: 'fresh' })}>Start empty</button></p>`}</div>
-        <nav>${tabs.map(([id, name]) => html`<button key=${id} data-perch=${`tab:${id}`} aria-current=${view === id ? 'page' : undefined} onClick=${() => window.dayflock.send('view', id)}>${name}</button>`)}</nav>
-        <div class="bar-end">
-          <button class="round" title="Change the sky (T)" aria-label=${`Change the sky to ${nextSky}`} onClick=${() => settings({ sky: nextSky })}><${Icon} name="sky" /></button>
+        <nav data-glass="thin">${tabs.map(([id, name]) => html`<button key=${id} data-perch=${`tab:${id}`} aria-current=${view === id ? 'page' : undefined} onClick=${() => window.dayflock.send('view', id)}>${name}</button>`)}</nav>
+        <div class="bar-end" data-glass="thin">
+          <button class="round" title="Change the wallpaper (T)" aria-label=${`Change the wallpaper to ${SKIES[after].name}`} onClick=${() => settings({ sky: after })}><${Icon} name="sky" /></button>
           <button class="round" title="Sound (M)" aria-label=${state.settings.sound ? 'Turn sound off' : 'Turn sound on'} onClick=${() => settings({ sound: !state.settings.sound })}><${Icon} name=${state.settings.sound ? 'loud' : 'quiet'} /></button>
           <button class="round" title="Menu" aria-label="Menu" onClick=${() => setMenu(true)}><${Icon} name="menu" /></button>
         </div>
       </header>
+      ${view === 'today' && html`<${Hero} ctx=${ctx} />
+        <aside class="side"><${Next} ctx=${ctx} /><${Aims} ctx=${ctx} /></aside>
+        <${Instruments} ctx=${ctx} />`}
+      ${view === 'week' && html`<${Week} ctx=${ctx} />`}
+      ${view === 'year' && html`<${Year} ctx=${ctx} />`}
+      ${view === 'notes' && html`<${Notes} ctx=${ctx} />`}
+      <button class="orb" onClick=${ctx.talk} aria-pressed=${live.listening} aria-label=${live.listening ? 'Stop listening' : 'Start talking'}><${Icon} name=${live.listening ? 'stop' : 'mic'} /></button>
       ${menu && html`<${Menu} ctx=${ctx} close=${() => setMenu(false)} />`}
       ${toast && html`<div class="toast" role="status"><span>${toast.text}</span>${toast.undo && html`<button onClick=${() => window.dayflock.send('undo')}>Undo</button>`}</div>`}
     </main>`;

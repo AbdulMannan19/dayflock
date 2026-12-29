@@ -5,10 +5,10 @@ import { dropAt } from './drag.js';
 import { DayPane, ThirdPane } from './day.js';
 import { MainPane } from './main-pane.js';
 import { createVoice } from './voice.js';
-import { HORIZON, isFlipped, paneOf, sunAt, unitFor } from './geometry.js';
+import { orbAt, paneOf, unitFor } from './geometry.js';
 import { finishedCount } from '../shared/state.mjs';
 import { iso } from '../shared/dates.mjs';
-import { SKIES } from './skies.js';
+import { SKIES, nextSky, skyName } from './skies.js';
 import * as sound from './sound.js';
 
 const { send } = window.dayflock;
@@ -40,11 +40,11 @@ function draw() {
     queued = false;
     ctx.now = new Date();
     ctx.today = iso(ctx.now);
-    root.dataset.sky = ctx.state.settings.sky;
-    root.dataset.flip = isFlipped(ctx.world) ? 'yes' : 'no';
+    ctx.sky = skyName(ctx.state.settings.sky);
+    for (const key of ['accent', 'ink', 'tint']) root.style.setProperty(`--${key}`, SKIES[ctx.sky][key]);
     sound.sound.on = ctx.state.settings.sound;
     render(html`<${{ main: MainPane, day: DayPane, third: ThirdPane }[role]} ctx=${ctx} />`, document.getElementById('root'));
-    placeSun();
+    placeOrb();
   });
 }
 
@@ -53,23 +53,21 @@ function resize() {
   draw();
 }
 
-function placeSun() {
+function placeOrb() {
   if (role !== 'main') return;
-  // The button sits where the sun will end up; the sky draws the sun itself.
-  const end = { ...ctx.live, viewAt: 0, listeningAt: 0, launched: 0 };
-  const s = sunAt(ctx.world, end, 1e13);
+  // The button sits where the orb will end up; the glass itself is drawn in sky.js.
+  const s = orbAt(ctx.world, { ...ctx.live, viewAt: 0, listeningAt: 0 }, 1e13);
   const o = window.paneOrigin();
-  root.style.setProperty('--sun-x', `${s.x - o.x}px`);
-  root.style.setProperty('--sun-y', `${s.y - o.y}px`);
-  root.style.setProperty('--sun-r', `${s.r}px`);
-  root.style.setProperty('--sun-seen', `${Math.max(0, innerHeight * HORIZON[ctx.live.view] - (s.y - o.y - s.r))}px`);
+  root.style.setProperty('--orb-x', `${s.x - o.x}px`);
+  root.style.setProperty('--orb-y', `${s.y - o.y}px`);
+  root.style.setProperty('--orb-r', `${s.r}px`);
 }
 
 // ---------- sky and birds ----------
 
 let finished = -1;
 const sky = startSky(document.getElementById('sky'), () => ({
-  world: ctx.world, live: ctx.live, pane: paneOf(ctx.world, role), sky: ctx.state.settings.sky,
+  world: ctx.world, live: ctx.live, pane: paneOf(ctx.world, role), sky: skyName(ctx.state.settings.sky),
   finished: finished < 0 ? (finished = finishedCount(ctx.state)) : finished,
 }));
 
@@ -77,7 +75,7 @@ const later = (fn, ms) => setTimeout(() => { fn(); draw(); }, ms);
 const flights = startFlights(document.getElementById('flights'), {
   pane: () => paneOf(ctx.world, role),
   colours: COLOURS,
-  ink: () => (ctx.state.settings.sky === 'night' ? '#dfe7ff' : SKIES[ctx.state.settings.sky].bird),
+  ink: () => '#f3f6f4',
   onLift: (f) => {
     if (role === 'main') sound.wings(f.join ? 10 : 7);
     if (f.seg !== undefined) { ctx.lifted.add(f.seg); draw(); }
@@ -228,7 +226,7 @@ const on = {
   find: answer,
   flights(list) {
     const now = performance.timeOrigin + performance.now();
-    const s = sunAt(ctx.world, ctx.live, now);
+    const s = orbAt(ctx.world, ctx.live, now);
     const seg = new Map((ctx.dump?.arrivals ?? []).map((a) => [a.id, a.seg]));
     flights.add(list.map((f) => ({ ...f, seg: seg.get(f.id), from: f.from ?? { x: s.x, y: s.y } })));
   },
@@ -274,8 +272,7 @@ addEventListener('keydown', (e) => {
   const views = { 1: 'today', 2: 'week', 3: 'year', 4: 'notes' };
   if (e.key === ' ') { e.preventDefault(); if (role === 'main') ctx.talk(); else send('space'); } else if (views[e.key]) send('view', views[e.key]);
   else if (e.key === '/' && role === 'main') { e.preventDefault(); send('view', 'today'); setTimeout(() => ctx.focusBox.current?.(), 60); } else if (e.key === 't') {
-    const names = Object.keys(SKIES);
-    ctx.act({ type: 'settings', change: { sky: names[(names.indexOf(ctx.state.settings.sky) + 1) % names.length] } });
+    ctx.act({ type: 'settings', change: { sky: nextSky(ctx.state.settings.sky) } });
   } else if (e.key === 'm') ctx.act({ type: 'settings', change: { sound: !ctx.state.settings.sound } });
 });
 on.space = () => { if (role === 'main') ctx.talk(); };

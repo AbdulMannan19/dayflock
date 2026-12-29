@@ -2,7 +2,7 @@ export { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo } f
 import { html } from '../../node_modules/htm/preact/standalone.module.js';
 
 export const COLOURS = {
-  body: '#ff8f63', mind: '#b9a2ff', growth: '#74bdf5', work: '#ffd062', money: '#6fd6b4', home: '#a8d672', people: '#ff86a6', fun: '#f3a0f0',
+  body: '#ff9d7e', mind: '#c4b6ff', growth: '#86ccff', work: '#ffd983', money: '#74dfc0', home: '#b9e283', people: '#ff9bb8', fun: '#f0aef2',
 };
 
 /** A small bird sitting still, seen from the side. Its feet touch the bottom edge. */
@@ -19,7 +19,7 @@ export const Bird = ({ area, class: cls = '' }) => html`
 const PATHS = {
   mic: 'M12 3.2a3.3 3.3 0 0 1 3.3 3.3v5a3.3 3.3 0 0 1-6.6 0v-5A3.3 3.3 0 0 1 12 3.2ZM5.6 11.2a6.4 6.4 0 0 0 12.8 0M12 17.8V21',
   stop: 'M7.5 7.5h9v9h-9Z',
-  sky: 'M3 18h18M6 18a6 6 0 0 1 12 0M12 5v3M4.8 8.6l2 2M19.2 8.6l-2 2',
+  sky: 'M4 5.5h16v13H4ZM4.5 16l4.6-5 3.6 3.8 2.6-2.4 4.2 4M15.6 9.2h.01',
   loud: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4',
   quiet: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM16 9.8l4.4 4.4M20.4 9.8 16 14.2',
   menu: 'M4 7h16M4 12h16M4 17h10',
@@ -32,21 +32,14 @@ const PATHS = {
 };
 export const Icon = ({ name }) => html`<svg class=${`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
 
-/** Rolling hills as one flat paper-cut layer. */
-function hill(seed, base, height, points) {
-  const y = (i) => base - height * (0.5 + 0.5 * Math.sin(seed * 7.3 + i * 1.7) * Math.cos(seed * 2.1 + i * 0.9));
-  let d = `M0 100 L0 ${y(0)}`;
-  for (let i = 0; i < points; i++) {
-    const x0 = (i / points) * 100;
-    const x1 = ((i + 1) / points) * 100;
-    const m = (x0 + x1) / 2;
-    d += ` C${m} ${y(i)} ${m} ${y(i + 1)} ${x1} ${y(i + 1)}`;
-  }
-  return `${d} L100 100 Z`;
-}
+/** The last seven days as small bars. Today is the bright one. */
+export const WeekBars = ({ days, value, target, label }) => {
+  const top = Math.max(target * 1.15, ...days.map(value));
+  return html`<div class="bars" role="img" aria-label=${label}>${days.map((d, i) => html`
+    <span class=${i === days.length - 1 ? 'is-now' : ''}><i style=${`height:calc((100% - var(--foot)) * ${Math.max(0.03, value(d) / top)})`}></i><b>${'SMTWTFS'[new Date(`${d}T12:00`).getDay()]}</b></span>`)}
+    <em style=${`bottom:calc(var(--foot) + (100% - var(--foot)) * ${target / top})`}></em></div>`;
+};
 
-export const Hills = ({ seed = 1, wide = 2 }) => html`
-  <div class="hills" aria-hidden="true">
-    ${[1, 2, 3, 4].map((n) => html`<svg class=${`hill hill-${n}`} viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d=${hill(seed + n * 3.1, 92, 88, 3 + n * wide)} /></svg>`)}
-  </div>`;
+/** A full circle that fills up. */
+export const Ring = ({ part, children }) => html`<div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" /><circle class="ring-on" cx="50" cy="50" r="44" pathLength="100" style=${`stroke-dasharray:${part * 100} 100`} /></svg><div>${children}</div></div>`;

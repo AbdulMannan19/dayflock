@@ -7,7 +7,6 @@ export const AREAS = [
   { id: 'people', name: 'People' }, { id: 'fun', name: 'Fun' },
 ];
 
-export const SKIES = ['dusk', 'night', 'dawn'];
 export const VIEWS = ['today', 'week', 'year', 'notes'];
 
 let counter = 0;
@@ -18,7 +17,7 @@ const EMPTY_LOG = { water: 0, sleep: 0, pages: 0, steps: 0, supplements: {} };
 export const emptyState = () => ({
   version: 1,
   example: false,
-  settings: { sky: 'dusk', sound: true, third: false },
+  settings: { sky: 'fjord', sound: true, third: false },
   targets: { water: 8, sleep: 8, pages: 20, steps: 8000 },
   supplements: ['Vitamin D', 'Magnesium', 'Omega 3'],
   items: [],
@@ -139,6 +138,16 @@ export function applyDump(state, results, today) {
   return { state: next, arrivals };
 }
 
+/** A week of made-up tracking, so the small charts have something to show. */
+export function exampleLogs(today) {
+  const past = [[7, 7.25, 22, 8600, 3], [6, 6.75, 14, 6100, 2], [8, 8, 31, 10400, 3], [5, 7.5, 18, 5200, 1], [7, 6.25, 9, 9100, 2], [8, 8.25, 26, 7300, 3]];
+  const logs = { [today]: { water: 3, sleep: 6.5, pages: 12, steps: 4200, supplements: { 'Vitamin D': true } } };
+  past.forEach(([water, sleep, pages, steps, n], i) => {
+    logs[addDays(today, i - 6)] = { water, sleep, pages, steps, supplements: Object.fromEntries(emptyState().supplements.slice(0, n).map((s) => [s, true])) };
+  });
+  return logs;
+}
+
 export function exampleState(today = iso(new Date())) {
   const s = emptyState();
   const week = weekOf(today);
@@ -171,7 +180,7 @@ export function exampleState(today = iso(new Date())) {
     { id: newId(), text: 'Ask Sam about the camera lens', day: yesterday },
   ];
   s.areas = { body: 7, mind: 6, growth: 8, work: 9, money: 5, home: 6, people: 7, fun: 8 };
-  s.logs = { [today]: { water: 3, sleep: 6.5, pages: 12, steps: 4200, supplements: { 'Vitamin D': true } } };
+  s.logs = exampleLogs(today);
   s.example = true;
   return s;
 }

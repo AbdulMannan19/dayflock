@@ -108,14 +108,14 @@ function openReal({ display, panes: list }, index) {
   const b = display.bounds;
   const size = fullscreen ? b : {
     x: Math.round(b.x + b.width * 0.08), y: Math.round(b.y + b.height * 0.08), width: Math.round(b.width * 0.84), height: Math.round(b.height * 0.84) };
-  const win = new BaseWindow({ ...size, title: 'Dayflock', icon: path.join(ROOT, 'assets/icon.png'), backgroundColor: '#3a2b62', autoHideMenuBar: true, show: false, minWidth: 480, minHeight: 480 });
+  const win = new BaseWindow({ ...size, title: 'Dayflock', icon: path.join(ROOT, 'assets/icon.png'), backgroundColor: '#0b2023', autoHideMenuBar: true, show: false, minWidth: 480, minHeight: 480 });
   win.setMenu(null);
   // Bounds are set twice because Windows rescales a window when it lands on a screen with another zoom level.
   win.setBounds(size);
   const w = { win, display, panes: [] };
   w.panes = list.map(({ role, rect }) => {
     const view = new WebContentsView({ webPreferences });
-    view.setBackgroundColor('#3a2b62');
+    view.setBackgroundColor('#0b2023');
     win.contentView.addChildView(view);
     watch(view.webContents, role);
     view.webContents.loadURL(PAGE);
