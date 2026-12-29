@@ -1,0 +1,35 @@
+{
+  "name": "dayflock",
+  "version": "1.0.0",
+  "description": "A voice planner for one or two monitors. Say your day out loud and watch each thought fly to its place.",
+  "type": "module",
+  "main": "src/main/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "keywords": [
+    "planner",
+    "voice",
+    "whisper",
+    "electron",
+    "dual-monitor",
+    "webgl"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource-variable/albert-sans": "^6.0.0",
+    "@fontsource-variable/reem-kufi": "^6.0.1",
+    "@huggingface/transformers": "4.4.0",
+    "chrono-node": "^2.10.3",
+    "electron": "^45.8.2",
+    "htm": "^3.1.1"
+  },
+  "overrides": {
+    "sharp": "file:./stubs/empty",
+    "onnxruntime-node": "file:./stubs/empty"
+  }
+}

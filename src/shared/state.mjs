@@ -1,0 +1,177 @@
+// All planner data lives in one plain object. Every change goes through reduce().
+import { addDays, daysBetween, iso, weekday, weekOf, toMinutes } from './dates.mjs';
+
+export const AREAS = [
+  { id: 'body', name: 'Body' }, { id: 'mind', name: 'Mind' }, { id: 'growth', name: 'Growth' },
+  { id: 'work', name: 'Work' }, { id: 'money', name: 'Money' }, { id: 'home', name: 'Home' },
+  { id: 'people', name: 'People' }, { id: 'fun', name: 'Fun' },
+];
+
+export const SKIES = ['dusk', 'night', 'dawn'];
+export const VIEWS = ['today', 'week', 'year', 'notes'];
+
+let counter = 0;
+export const newId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+const EMPTY_LOG = { water: 0, sleep: 0, pages: 0, steps: 0, supplements: {} };
+
+export const emptyState = () => ({
+  version: 1,
+  example: false,
+  settings: { sky: 'dusk', sound: true, third: false },
+  targets: { water: 8, sleep: 8, pages: 20, steps: 8000 },
+  supplements: ['Vitamin D', 'Magnesium', 'Omega 3'],
+  items: [],
+  goals: [],
+  notes: [],
+  areas: Object.fromEntries(AREAS.map((a) => [a.id, 5])),
+  logs: {},
+});
+
+export const logFor = (state, day) => ({ ...EMPTY_LOG, ...(state.logs[day] ?? {}) });
+
+export const happensOn = (item, day) => {
+  if (item.skip?.includes(day)) return false;
+  if (item.date === day) return true;
+  if (!item.repeat || day < item.date) return false;
+  if (item.repeat === 'daily') return true;
+  if (item.repeat === 'weekdays') return ![0, 6].includes(weekday(day));
+  return daysBetween(item.date, day) % 7 === 0;
+};
+
+export const isDone = (item, day) => Boolean(item.done?.[day]);
+
+/** Everything on a day: timed things in order, then the rest. */
+export const itemsOn = (state, day) => state.items
+  .filter((i) => happensOn(i, day))
+  .sort((a, b) => (a.time ? toMinutes(a.time) : 1e4) - (b.time ? toMinutes(b.time) : 1e4));
+
+export const finishedCount = (state) => state.items.reduce((n, i) => n + Object.keys(i.done ?? {}).length, 0)
+  + state.goals.filter((g) => g.done).length;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const patch = (list, id, fn) => list.map((x) => (x.id === id ? fn(x) : x));
+
+const withLog = (state, day, change) => ({ ...state, logs: { ...state.logs, [day]: { ...logFor(state, day), ...change } } });
+
+const matchSupplement = (state, said) => {
+  if (/^(supplements|vitamins)$/.test(said)) return state.supplements;
+  const key = said.replace(/[^a-z0-9]/g, '').replace('three', '3').slice(0, 5);
+  return state.supplements.filter((s) => s.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(key));
+};
+
+export function addLog(state, day, entry) {
+  const log = logFor(state, day);
+  switch (entry.kind) {
+    case 'water': return withLog(state, day, { water: clamp(log.water + entry.amount, 0, 30) });
+    case 'pages': return withLog(state, day, { pages: clamp(log.pages + entry.amount, 0, 2000) });
+    case 'steps': return withLog(state, day, { steps: clamp(log.steps + entry.amount, 0, 100000) });
+    case 'sleep': return withLog(state, day, { sleep: clamp(entry.amount, 0, 14) });
+    case 'supplement': {
+      const taken = { ...log.supplements };
+      for (const name of entry.names ?? matchSupplement(state, entry.name)) taken[name] = entry.value ?? true;
+      return withLog(state, day, { supplements: taken });
+    }
+    default: return state;
+  }
+}
+
+export function reduce(state, action) {
+  switch (action.type) {
+    case 'item/add': return { ...state, items: [...state.items, { done: {}, ...action.item }] };
+    case 'item/edit': return { ...state, items: patch(state.items, action.id, (i) => ({ ...i, ...action.change })) };
+    case 'item/remove': return { ...state, items: state.items.filter((i) => i.id !== action.id) };
+    case 'item/toggle':
+      return { ...state, items: patch(state.items, action.id, (i) => {
+        const done = { ...i.done };
+        if (done[action.day]) delete done[action.day]; else done[action.day] = true;
+        return { ...i, done };
+      }) };
+    // Dragging one day of a repeating plan moves that day only.
+    case 'item/move': {
+      const item = state.items.find((i) => i.id === action.id);
+      if (!item) return state;
+      const place = { date: action.date, time: action.time === undefined ? item.time : action.time };
+      if (!item.repeat || action.from === action.date) {
+        const change = item.repeat ? { time: place.time } : place;
+        return { ...state, items: patch(state.items, item.id, (i) => ({ ...i, ...change })) };
+      }
+      const single = { ...item, ...place, id: action.newId ?? newId(), repeat: null, done: {}, skip: undefined };
+      return { ...state, items: [
+        ...patch(state.items, item.id, (i) => ({ ...i, skip: [...(i.skip ?? []), action.from] })), single] };
+    }
+    case 'goal/add': return { ...state, goals: [...state.goals, action.goal] };
+    case 'goal/toggle': return { ...state, goals: patch(state.goals, action.id, (g) => ({ ...g, done: !g.done })) };
+    case 'goal/remove': return { ...state, goals: state.goals.filter((g) => g.id !== action.id) };
+    case 'note/add': return { ...state, notes: [action.note, ...state.notes] };
+    case 'note/remove': return { ...state, notes: state.notes.filter((n) => n.id !== action.id) };
+    case 'log': return addLog(state, action.day, action.entry);
+    case 'area/set': return { ...state, areas: { ...state.areas, [action.area]: clamp(Math.round(action.score), 1, 10) } };
+    case 'settings': return { ...state, settings: { ...state.settings, ...action.change } };
+    case 'example': return { ...exampleState(action.day), settings: state.settings };
+    case 'fresh': return { ...emptyState(), settings: state.settings };
+    default: return state;
+  }
+}
+
+/** Adds everything from one brain dump and says where each thing belongs on screen. */
+export function applyDump(state, results, today) {
+  let next = state;
+  const arrivals = [];
+  results.forEach((r, seg) => {
+    const id = newId();
+    if (r.type === 'item') {
+      const { type, source, ...rest } = r;
+      next = reduce(next, { type: 'item/add', item: { id, ...rest } });
+      arrivals.push({ id, seg, area: r.area, perches: [`item:${id}:${r.date}`, `day:${r.date}`, 'later', 'ground'] });
+    } else if (r.type === 'goal') {
+      next = reduce(next, { type: 'goal/add', goal: { id, title: r.title, area: r.area, done: false } });
+      arrivals.push({ id, seg, area: r.area, perches: [`goal:${id}`, 'tab:year'] });
+    } else if (r.type === 'note') {
+      next = reduce(next, { type: 'note/add', note: { id, text: r.title, day: today } });
+      arrivals.push({ id, seg, area: 'mind', perches: [`note:${id}`, 'tab:notes'] });
+    } else {
+      next = addLog(next, today, r);
+      const area = { water: 'growth', sleep: 'mind', pages: 'work' }[r.kind] ?? 'body';
+      arrivals.push({ id, seg, area, perches: [`log:${r.kind}`, 'tab:today'] });
+    }
+  });
+  return { state: next, arrivals };
+}
+
+export function exampleState(today = iso(new Date())) {
+  const s = emptyState();
+  const week = weekOf(today);
+  const yesterday = addDays(today, -1);
+  const add = (title, date, time, area, extra = {}) => s.items.push({ id: newId(), title, date, time, mins: null, repeat: null, area, done: {}, ...extra });
+
+  add('Morning walk', week[0], '07:00', 'body', { mins: 30, repeat: 'daily', done: { [today]: true } });
+  add('Team standup', week[0], '09:30', 'work', { mins: 15, repeat: 'weekdays', done: { [today]: true } });
+  add('Edit the new reel', today, '11:00', 'fun', { mins: 90 });
+  add('Lunch with Sam', today, '13:00', 'people', { mins: 60 });
+  add('Gym', week[0], '18:00', 'body', { mins: 60, repeat: 'weekly' });
+  add('Gym', week[2], '18:00', 'body', { mins: 60, repeat: 'weekly' });
+  add('Gym', week[4], '18:00', 'body', { mins: 60, repeat: 'weekly' });
+  add('Read before bed', week[0], '21:30', 'growth', { mins: 30, repeat: 'daily' });
+  add('Pay the phone bill', today, null, 'money');
+  add('Water the plants', today, null, 'home');
+  add('Client review', week[1], '15:00', 'work', { mins: 60 });
+  add('Physio', week[2], '10:30', 'body', { mins: 45 });
+  add('Write the video script', week[3], '10:00', 'fun', { mins: 120 });
+  add('Call the bank', week[3], '14:00', 'money', { mins: 30 });
+  add('Big food shop', week[5], '11:00', 'home', { mins: 60 });
+  add('Family dinner', week[6], '19:00', 'people', { mins: 120 });
+
+  const goals = [['Launch my own app', 'work'], ['Run a 10K', 'body'], ['Read 24 books', 'growth'],
+    ['Save for a house', 'money'], ['Call my parents every week', 'people'], ['Post 100 reels', 'fun']];
+  s.goals = goals.map(([title, area], i) => ({ id: newId(), title, area, done: i === 5 }));
+  s.notes = [
+    { id: newId(), text: 'Reel idea: the planner that plans itself', day: today },
+    { id: newId(), text: 'The blue mug is still at the office', day: yesterday },
+    { id: newId(), text: 'Ask Sam about the camera lens', day: yesterday },
+  ];
+  s.areas = { body: 7, mind: 6, growth: 8, work: 9, money: 5, home: 6, people: 7, fun: 8 };
+  s.logs = { [today]: { water: 3, sleep: 6.5, pages: 12, steps: 4200, supplements: { 'Vitamin D': true } } };
+  s.example = true;
+  return s;
+}

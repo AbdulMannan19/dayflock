@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; media-src 'self' blob:">
+  <title>Dayflock</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource-variable/reem-kufi/wght.css">
+  <link rel="stylesheet" href="../../node_modules/@fontsource-variable/albert-sans/wght.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="root"></div>
+  <canvas id="flights" aria-hidden="true"></canvas>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
