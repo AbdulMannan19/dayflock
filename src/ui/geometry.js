@@ -23,7 +23,7 @@ export const isFlipped = (world) => {
   return Boolean(main && day && day.x >= main.x + main.w / 2);
 };
 
-/** The glass orb you talk to: large in the open space on Today, docked in the bar on other pages. */
+/** The glass orb you talk to: large in the open space on Today, docked top right on other pages. */
 export function orbAt(world, live, now) {
   const main = paneOf(world, 'main') ?? world[0];
   const u = unitFor('main', main.w, main.h);

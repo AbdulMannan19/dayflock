@@ -21,7 +21,7 @@ If you run in a browser or on a phone, you cannot reach their computer. Say so, 
 
 Keep Dayflock open while you work so they can see it (`npm start` in the folder). With it closed, changes are saved and show up next time.
 
-If they use Claude Code, tell them about **Talk to Claude** in Dayflock's menu: after that they can press space in the app and talk to Claude there. Each project also has its own chat, where Claude works in that project's folder.
+If they use Claude Code, tell them about **Use my Claude** on Dayflock's Chat page (key 6): after that they can press space in the app and talk to Claude there. Each project also has its own chat, where Claude works in that project's folder.
 
 ## 2. Get to know them
 
@@ -61,7 +61,7 @@ It is their copy, so change anything they like. There is no build step: edit a f
 | To change | Look in |
 | --- | --- |
 | The cards along the bottom | `src/ui/instruments.js` (built in), `src/ui/custom.js` (trackers and coded cards), `src/shared/widgets.mjs` |
-| The main screen, menu and pages | `src/ui/main-pane.js`, `src/ui/views.js` |
+| The main screen, the back and settings buttons, and pages | `src/ui/main-pane.js`, `src/ui/views.js` |
 | The tall screen with the day | `src/ui/day.js` |
 | Colours, wallpapers, spacing | `src/ui/skies.js`, `src/wallpapers`, `src/ui/styles.css` |
 | What is saved, and every change to it | `src/shared/state.mjs` |

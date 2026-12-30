@@ -38,10 +38,55 @@ export function Plan({ item, day, ctx, open }) {
     </div>`;
 }
 
+const byTime = (a, b) => (a.time ?? '99') < (b.time ?? '99') ? -1 : 1;
+const MODES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
+
+/** Day, Week or Month. Remembered on this computer. */
+function Modes({ mode, set }) {
+  return html`<nav class="modes" data-glass="thin" aria-label="Calendar view">${MODES.map(([id, name]) => html`<button key=${id} aria-current=${mode === id ? 'page' : undefined} onClick=${() => set(id)}>${name}</button>`)}</nav>`;
+}
+
+/** The week as seven rows, one per day, each with its plans in time order. */
+function WeekList({ ctx, day, pick }) {
+  const { state, today } = ctx;
+  return html`<div class="week-list" data-glass="pane">${weekOf(day).map((d) => {
+    const list = [...itemsOn(state, d)].sort(byTime);
+    return html`<button key=${d} class=${`week-row ${d === today ? 'is-today' : ''} ${d === day ? 'is-on' : ''}`} data-perch=${`day:${d}`} onClick=${() => pick(d)}>
+      <span class="week-row-date"><span>${DAY_NAMES[weekday(d)].slice(0, 3)}</span><b>${fromIso(d).getDate()}</b></span>
+      <span class="week-row-plans">${list.length ? list.map((i) => html`<span key=${i.id} class=${`row-plan ${isDone(i, d) ? 'is-done' : ''}`} style=${`--c:${COLOURS[i.area]}`}><i></i><em>${i.time ? niceTime(i.time) : 'Any time'}</em><span>${i.title}</span></span>`)
+    : html`<span class="hint">Nothing planned</span>`}</span>
+    </button>`;
+  })}</div>`;
+}
+
+/** The month as a grid of days, Monday first, with the first few plans in each. */
+function MonthGrid({ ctx, day, pick }) {
+  const { state, today } = ctx;
+  const date = fromIso(day);
+  const first = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-01`;
+  const start = addDays(first, -((weekday(first) + 6) % 7));
+  const weeks = Math.ceil((((weekday(first) + 6) % 7) + new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()) / 7);
+  const days = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
+  return html`<div class="month-grid" data-glass="pane" style=${`--weeks:${weeks}`}>
+    ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n) => html`<span class="month-name">${n}</span>`)}
+    ${days.map((d) => {
+    const list = [...itemsOn(state, d)].sort(byTime);
+    const out = fromIso(d).getMonth() !== date.getMonth();
+    return html`<button key=${d} class=${`month-day ${out ? 'is-out' : ''} ${d === today ? 'is-today' : ''} ${d === day ? 'is-on' : ''}`} data-perch=${out ? undefined : `day:${d}`} onClick=${() => pick(d)}
+        aria-label=${`${DAY_NAMES[weekday(d)]} ${fromIso(d).getDate()}, ${list.length} planned`}>
+        <b>${fromIso(d).getDate()}</b>
+        ${list.slice(0, 3).map((i) => html`<span class=${`month-plan ${isDone(i, d) ? 'is-done' : ''}`} style=${`--c:${COLOURS[i.area]}`}>${i.title}</span>`)}
+        ${list.length > 3 && html`<em>+${list.length - 3} more</em>`}
+      </button>`;
+  })}</div>`;
+}
+
 export function DayPane({ ctx }) {
   const { state, live, today, now } = ctx;
   const day = live.day ?? today;
   const [editing, setEditing] = useState(null);
+  const [mode, setModeNow] = useState(() => localStorage.getItem('dayflock.calendar') || 'day');
+  const setMode = (m) => { localStorage.setItem('dayflock.calendar', m); setModeNow(m); };
   const items = itemsOn(state, day);
   const timed = items.filter((i) => i.time);
   const loose = items.filter((i) => !i.time);
@@ -55,18 +100,33 @@ export function DayPane({ ctx }) {
   const nowAt = (now.getHours() + now.getMinutes() / 60 - h0) / (h1 - h0);
   const near = { [today]: 'Today', [addDays(today, 1)]: 'Tomorrow', [addDays(today, -1)]: 'Yesterday' }[day];
 
+  const pick = (d) => { go(d); setMode('day'); };
+  const week = weekOf(day);
+  const short = (d) => `${fromIso(d).getDate()} ${MONTH_NAMES[fromIso(d).getMonth()].slice(0, 3)}`;
+  // Moving a month keeps the same date where it can, so the week and day views follow along.
+  const shiftMonth = (n) => { const d = new Date(date.getFullYear(), date.getMonth() + n, 1); d.setDate(Math.min(date.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); go(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); };
+  const title = mode === 'week' ? ['Week', `${short(week[0])} to ${short(week[6])}${week.includes(today) ? ', this week' : ''}`]
+    : mode === 'month' ? [MONTH_NAMES[date.getMonth()], String(date.getFullYear())]
+      : [DAY_NAMES[weekday(day)], `${date.getDate()} ${MONTH_NAMES[date.getMonth()]}${near ? `, ${near.toLowerCase()}` : ''}`];
+
   return html`
-    <main class="day">
+    <main class=${`day is-${mode}`}>
+      <${Modes} mode=${mode} set=${setMode} />
       <header class="day-head">
         <div class="day-title">
-          <h1>${DAY_NAMES[weekday(day)]}</h1>
-          <p>${date.getDate()} ${MONTH_NAMES[date.getMonth()]}${near ? `, ${near.toLowerCase()}` : ''}</p>
+          <h1>${title[0]}</h1>
+          <p>${title[1]}</p>
         </div>
         <div class="day-score">
-          ${items.length ? html`<${Ring} part=${finished / items.length}><b>${finished}</b><span>of ${items.length}</span><//>` : null}
+          ${mode === 'day' && items.length ? html`<${Ring} part=${finished / items.length}><b>${finished}</b><span>of ${items.length}</span><//>` : null}
+          ${mode === 'month' && html`<div class="month-steps">
+            <button class="round" onClick=${() => shiftMonth(-1)} aria-label="Month before"><${Icon} name="back" /></button>
+            ${(date.getMonth() !== fromIso(today).getMonth() || date.getFullYear() !== fromIso(today).getFullYear()) && html`<button class="plain" onClick=${() => go(today)}>This month</button>`}
+            <button class="round" onClick=${() => shiftMonth(1)} aria-label="Month after"><${Icon} name="next" /></button></div>`}
         </div>
       </header>
-      <nav class="strip" data-glass="pane" aria-label="Days of this week">
+      ${mode === 'month' && html`<${MonthGrid} ctx=${ctx} day=${day} pick=${pick} />`}
+      ${mode !== 'month' && html`<nav class="strip" data-glass="pane" aria-label="Days of this week">
         <button class="strip-step" onClick=${() => go(addDays(day, -7))} aria-label="Week before"><${Icon} name="back" /></button>
         ${weekOf(day).map((d) => {
     const list = state.items.filter((i) => happensOn(i, d) && !isDone(i, d));
@@ -77,8 +137,9 @@ export function DayPane({ ctx }) {
           </button>`;
   })}
         <button class="strip-step" data-perch="later" onClick=${() => go(addDays(day, 7))} aria-label="Week after"><${Icon} name="next" /></button>
-      </nav>
-      <div class="timeline" data-glass="pane"><section class="wires" data-drop=${day} data-h0=${h0} data-h1=${h1} style=${`--rows:${rows.length}`} aria-label="Hours">
+      </nav>`}
+      ${mode === 'week' && html`<${WeekList} ctx=${ctx} day=${day} pick=${pick} />`}
+      ${mode === 'day' && html`<div class="timeline" data-glass="pane"><section class="wires" data-drop=${day} data-h0=${h0} data-h1=${h1} style=${`--rows:${rows.length}`} aria-label="Hours">
         ${day === today && nowAt > 0 && nowAt < 1 && html`<div class="now" style=${`top:${nowAt * 100}%`}><b></b></div>`}
         ${rows.map((h) => {
     const here = timed.filter((i) => Math.floor(toMinutes(i.time) / 60) === h);
@@ -98,7 +159,7 @@ export function DayPane({ ctx }) {
             ${!loose.length && html`<p class="hint">${items.length ? 'Drop something here if it has no set time.' : 'Nothing planned yet. Press space and say what is on your mind.'}</p>`}
           </div>
         </div>
-      </section>
+      </section>`}
       ${editing && html`<${Editor} item=${editing} day=${day} act=${ctx.act} close=${() => setEditing(null)} />`}
     </main>`;
 }

@@ -25,10 +25,23 @@ function Add({ label, onAdd }) {
   return html`<form class="add-line" onSubmit=${go}><input value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${label} aria-label=${label} /><button aria-label="Add"><${Icon} name="plus" /></button></form>`;
 }
 
+/** The tile after the last project: a plus, which turns into a name box when pressed. */
+function NewProject({ onMake }) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const done = () => { setNaming(false); setName(''); };
+  const go = (e) => { e.preventDefault(); if (name.trim()) { onMake(name.trim()); done(); } };
+  if (!naming) return html`<button class="project project-new" onClick=${() => setNaming(true)} aria-label="New project"><${Icon} name="plus" /></button>`;
+  return html`<form class="project project-new is-naming" onSubmit=${go}>
+    <input autofocus value=${name} placeholder="Name the project" aria-label="Project name" onInput=${(e) => setName(e.target.value)}
+      onKeyDown=${(e) => e.key === 'Escape' && (e.stopPropagation(), done())} onBlur=${() => !name.trim() && done()} ref=${(el) => el && !el.dataset.on && (el.dataset.on = 1, el.focus())} />
+    <span class="hint">Press Enter to make it</span></form>`;
+}
+
 function All({ ctx }) {
   const { state } = ctx;
   const make = (name) => { const id = newId(); ctx.act({ type: 'project/save', project: { id, name } }); open(id); };
-  return html`<div class="page projects"><header class="projects-head"><h1>Projects</h1><${Add} label="New project" onAdd=${make} /></header>
+  return html`<div class="page projects"><header class="projects-head"><h1>Projects</h1></header>
     <div class="projects-list">${state.projects.map((p) => {
     const done = p.tasks.filter((t) => t.done).length;
     const now = ctx.doing[p.id];
@@ -39,6 +52,7 @@ function All({ ctx }) {
         <span class="project-next">${next.slice(0, 3).map((t) => html`<span>${t.text}</span>`)}${!next.length && html`<span class="hint">${p.tasks.length ? 'Everything is done' : 'No tasks yet'}</span>`}</span>
         <span class=${`project-foot ${now?.asks?.length || ctx.live.news.includes(p.id) ? 'is-new' : ''}`}>${now?.asks?.length ? 'Needs your OK' : now ? now.step : ctx.live.news.includes(p.id) ? 'New answer' : last ? last.text.replace(/[*`#]/g, '') : p.folder ?? ''}</span></button>`;
   })}
+    <${NewProject} onMake=${make} />
     ${!state.projects.length && html`<p class="hint big-hint">Name something you’re working on. Its tasks, notes, files and plans will live together here, and your AI can work on it with you.</p>`}</div></div>`;
 }
 

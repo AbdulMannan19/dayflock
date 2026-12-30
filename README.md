@@ -28,8 +28,7 @@ The first time you talk, Dayflock downloads a speech model (about 200 MB, one ti
 - The flock, your voice's ripples and anything you drag carry on from one screen to the other.
 - Move the mouse near the flock and it scatters.
 - Dayflock finds your screens and their positions by itself. The portrait one can be on either side.
-- **Only one monitor?** Both layouts share it. You can also keep Dayflock on just the vertical one from the menu, or on just the wide one under Settings.
-- **A third small screen,** like one built into a PC case, can show the time and what's next. Turn it on in the menu.
+- **Only one monitor?** Both layouts share it. You can also keep Dayflock on just the vertical one: open Settings (the gear, top right) and turn off **Use both monitors**.
 
 ## What you can say
 
@@ -55,7 +54,7 @@ It uses your own [Claude Code](https://claude.com/claude-code) with your own set
 
 ## Google Calendar and Microsoft To Do
 
-Open **Settings** in the menu to connect them. Events and tasks show up beside your other plans and refresh every few minutes. Google Calendar is only read. Ticking a To Do task in Dayflock ticks it there too.
+Open **Settings** (the gear, top right) to connect them. Events and tasks show up beside your other plans and refresh every few minutes. Google Calendar is only read. Ticking a To Do task in Dayflock ticks it there too.
 
 Dayflock has no server of its own, so you make your own free app ID with Google or Microsoft once. Settings shows the steps, and Claude can walk you through them. Microsoft asks for an Azure account to do this.
 
@@ -73,11 +72,11 @@ It logs your numbers, changes your plans, and makes new cards while you watch. I
 
 ### Talk to Claude inside Dayflock
 
-If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the menu and choose **Talk to Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. The **Chat** page keeps the conversation and takes screenshots and files. It uses your own Claude account and receives the words you say, not the audio. Outside a project's chat it can only touch Dayflock. Choose **Stop talking to Claude** to go back to the built-in rules, which need no AI.
+If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the **Chat** page (press 6) and choose **Use my Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. The **Chat** page keeps the conversation and takes screenshots and files. It uses your own Claude account and receives the words you say, not the audio. Outside a project's chat it can only touch Dayflock.
 
 ### Connect another AI app
 
-**The easy way:** open the menu in Dayflock, choose **Connect your AI**, and paste what it copied into your AI. It works best with one that can run commands and read files, such as [Claude Code](https://claude.com/claude-code). Or give it [PROMPT.md](PROMPT.md) yourself.
+**The easy way:** give your AI [PROMPT.md](PROMPT.md). It works best with one that can run commands and read files, such as [Claude Code](https://claude.com/claude-code).
 
 **By hand, in Claude Code:** use your own path to the folder.
 

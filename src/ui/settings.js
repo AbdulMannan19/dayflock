@@ -44,15 +44,16 @@ function Source({ ctx, id }) {
       <button class="solid" disabled=${!client.id.trim()}>Sign in</button></form>`}</div>`;
 }
 
-const SCREENS = [['auto', 'Both monitors', 'The planner on the wide one, your day on the vertical one.'], ['tall', 'Vertical monitor only', 'Everything stacked on that one. The wide one is free.'], ['wide', 'Wide monitor only', 'Your day beside the planner. The vertical one is free.']];
-
 export function Settings({ ctx, close }) {
   const { settings } = ctx.state;
+  const dual = settings.screens === 'auto';
   useEffect(() => { const esc = (e) => e.key === 'Escape' && close(); addEventListener('keydown', esc); return () => removeEventListener('keydown', esc); }, []);
   return html`<div class="veil" onPointerDown=${(e) => e.target === e.currentTarget && close()}><div class="sheet settings" role="dialog" aria-label="Settings">
     <button class="slip-close" onClick=${close} aria-label="Close"><${Icon} name="close" /></button><h1>Settings</h1>
     <div class="settings-roll">
-      <section><h2>Screens</h2><div class="choices">${SCREENS.map(([id, name, about]) => html`<button aria-pressed=${settings.screens === id} onClick=${() => ctx.act({ type: 'settings', change: { screens: id } })}><b>${name}</b><span>${about}</span></button>`)}</div></section>
-      <section><h2>Calendar and tasks</h2><${Source} ctx=${ctx} id="google" /><${Source} ctx=${ctx} id="todo" /></section></div>
+      <section><h2>Monitors</h2>
+        <button class="switch-row" role="switch" aria-checked=${dual} onClick=${() => ctx.act({ type: 'settings', change: { screens: dual ? 'tall' : 'auto' } })}>
+          <span><b>Use both monitors</b><span>${dual ? 'The planner on the wide one, your calendar on the vertical one.' : 'Everything on the vertical monitor. The wide one is free.'}</span></span><i class="switch"></i></button></section>
+      <section><h2>Connectors</h2><${Source} ctx=${ctx} id="google" /><${Source} ctx=${ctx} id="todo" /></section></div>
   </div></div>`;
 }

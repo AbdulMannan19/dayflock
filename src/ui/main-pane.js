@@ -1,11 +1,10 @@
 // The wide screen: sky, sun and the ground with your instruments.
-import { html, useEffect, useRef, useState, Bird, Icon, COLOURS } from './ui.js';
+import { html, useEffect, useRef, useState, Icon, COLOURS } from './ui.js';
 import { Instruments } from './instruments.js';
 import { Notes, Week, Year, planYear } from './views.js';
 import { ChatPage } from './chat.js';
 import { Projects } from './projects.js';
 import { Settings } from './settings.js';
-import { nextSky, SKIES } from './skies.js';
 import { isDone, itemsOn } from '../shared/state.mjs';
 import { DAY_NAMES, MONTH_NAMES, addDays, niceTime, toMinutes } from '../shared/dates.mjs';
 import * as sound from './sound.js';
@@ -42,7 +41,7 @@ function Transcript({ ctx }) {
 
 const sizeFor = (text) => `font-size:${text.length < 40 ? 6 : text.length < 100 ? 4.2 : text.length < 200 ? 3.2 : text.length < 330 ? 2.65 : 2.1}rem`;
 
-/** The largest text that fits between the top bar and the cards, going by a rough count of lines. */
+/** The largest text that fits above the cards, going by a rough count of lines. */
 const answerSize = (text) => {
   const lines = (rem) => text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * rem * 0.53) / 47)), 0);
   return `font-size:${[4.2, 3.2, 2.65, 2.1, 1.8].find((rem) => lines(rem) * rem * 1.24 <= 14.6) ?? 1.55}rem`;
@@ -83,25 +82,6 @@ function Hero({ ctx }) {
     </div>`;
 }
 
-function Menu({ ctx, close }) {
-  const { state, fullscreen, screens } = ctx;
-  const run = (fn) => () => { fn(); close(); };
-  return html`
-    <div class="veil is-clear" onPointerDown=${(e) => e.target === e.currentTarget && close()}>
-      <div class="sheet menu" role="menu">
-        <button role="menuitem" onClick=${run(() => window.dayflock.send('fullscreen'))}>${fullscreen ? 'Leave full screen' : 'Go full screen'}<kbd>F11</kbd></button>
-        ${screens > 2 && html`<button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { third: !state.settings.third } }))}>${state.settings.third ? 'Turn off the extra screen' : 'Use the extra screen too'}</button>`}
-        ${screens > 1 && html`<button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { screens: state.settings.screens === 'auto' ? 'tall' : 'auto' } }))}>${state.settings.screens === 'auto' ? 'Use only the vertical monitor' : 'Use both monitors'}</button>`}
-        <button role="menuitem" onClick=${run(() => ctx.openSettings())}>Settings</button>
-        <button role="menuitem" onClick=${run(() => ctx.act({ type: 'settings', change: { ai: state.settings.ai === 'off' ? 'claude' : 'off' } }))}>${state.settings.ai === 'off' ? 'Talk to Claude' : 'Stop talking to Claude'}</button>
-        ${state.settings.ai === 'off' && html`<button role="menuitem" onClick=${run(() => window.dayflock.send('connect'))}>Connect your AI</button>`}
-        <button role="menuitem" onClick=${run(() => ctx.act({ type: 'example' }))}>Load the example day</button>
-        <button role="menuitem" onClick=${run(() => ctx.act({ type: 'fresh' }))}>Clear everything</button>
-        <button role="menuitem" onClick=${run(() => window.dayflock.send('quit'))}>Quit Dayflock<kbd>Ctrl Q</kbd></button>
-      </div>
-    </div>`;
-}
-
 const until = (mins) => (mins <= 0 ? 'now' : mins < 60 ? `in ${mins} min` : `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`);
 
 function Next({ ctx }) {
@@ -132,27 +112,17 @@ function Aims({ ctx }) {
 }
 
 export function MainPane({ ctx }) {
-  const { state, live, now, toast } = ctx;
-  const [menu, setMenu] = useState(false);
+  const { live, toast } = ctx;
   const [settingsOpen, setSettings] = useState(false);
   ctx.openSettings = () => setSettings(true);
-  const marked = { chat: live.news.includes('main'), projects: live.news.some((t) => t !== 'main') || state.projects.some((p) => ctx.doing[p.id]?.asks?.length) };
   const view = live.view;
-  const tabs = [['today', 'Today'], ['week', 'Week'], ['year', String(planYear(now))], ['notes', 'Notes'], ['projects', 'Projects'], ['chat', 'Chat']];
-  const settings = (change) => ctx.act({ type: 'settings', change });
-  const after = nextSky(ctx.sky);
+  // There is no top bar. Pages are reached with the keys 1 to 6, the wallpaper with T and sound with M.
+  // A back button returns to Today, and the gear opens Settings. Inside a project, its own back button leads to the list.
+  const inProject = view === 'projects' && live.project;
   return html`
     <main class=${`wide view-${view} ${live.listening ? 'is-listening' : ''}`}>
-      <header class="bar">
-        <div class="brand"><${Bird} area="growth" /><span>Dayflock</span>
-          ${state.example && view === 'today' && html`<p class="example">Example day. <button class="plain" onClick=${() => ctx.act({ type: 'fresh' })}>Start empty</button></p>`}</div>
-        <nav data-glass="thin">${tabs.map(([id, name]) => html`<button key=${id} data-perch=${`tab:${id}`} aria-current=${view === id ? 'page' : undefined} onClick=${() => { if (id === 'projects' && view === id) window.dayflock.send('project', null); window.dayflock.send('view', id); }}>${name}${marked[id] && html`<i class="mark-new"></i>`}</button>`)}</nav>
-        <div class="bar-end" data-glass="thin">
-          <button class="round" title="Change the wallpaper (T)" aria-label=${`Change the wallpaper to ${SKIES[after].name}`} onClick=${() => settings({ sky: after })}><${Icon} name="sky" /></button>
-          <button class="round" title="Sound (M)" aria-label=${state.settings.sound ? 'Turn sound off' : 'Turn sound on'} onClick=${() => settings({ sound: !state.settings.sound })}><${Icon} name=${state.settings.sound ? 'loud' : 'quiet'} /></button>
-          <button class="round" title="Menu" aria-label="Menu" onClick=${() => setMenu(true)}><${Icon} name="menu" /></button>
-        </div>
-      </header>
+      ${view !== 'today' && !inProject && html`<button class="corner corner-back" onClick=${() => window.dayflock.send('view', 'today')} aria-label="Back to Today"><${Icon} name="back" /><span>Today</span></button>`}
+      <button class="corner corner-gear" onClick=${() => setSettings(true)} aria-label="Settings" title="Settings"><${Icon} name="gear" /></button>
       ${view === 'today' && html`<${Hero} ctx=${ctx} />
         <aside class="side"><${Next} ctx=${ctx} /><${Aims} ctx=${ctx} /></aside>
         <${Instruments} ctx=${ctx} />`}
@@ -162,7 +132,6 @@ export function MainPane({ ctx }) {
       ${view === 'projects' && html`<${Projects} ctx=${ctx} />`}
       ${view === 'chat' && html`<${ChatPage} ctx=${ctx} />`}
       <button class="orb" onClick=${ctx.talk} aria-pressed=${live.listening} aria-label=${live.listening ? 'Stop listening' : 'Start talking'}><${Icon} name=${live.listening ? 'stop' : 'mic'} /></button>
-      ${menu && html`<${Menu} ctx=${ctx} close=${() => setMenu(false)} />`}
       ${settingsOpen && html`<${Settings} ctx=${ctx} close=${() => setSettings(false)} />`}
       ${toast && html`<div class="toast" role="status"><span>${toast.text}</span>${toast.undo && html`<button onClick=${() => window.dayflock.send('undo')}>Undo</button>`}</div>`}
     </main>`;
