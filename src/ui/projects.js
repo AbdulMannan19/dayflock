@@ -93,21 +93,60 @@ function One({ ctx, project }) {
   </div>`;
 }
 
-// Where each bubble rests on the main screen, in rem from the top left. They sit left of the orb and above the cards.
+// Where each bubble rests on the main screen, in rem from the top left, until the person drags it somewhere else.
+// They start left of the orb and above the cards.
 const SPOTS = [[6, 5], [30, 2], [50, 10], [13, 23], [37, 24], [56, 29]];
+const SIZE = 12; // rem, as in the CSS
+const KEY = 'dayflock.bubbles';
+const placed = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
-/** The projects as round glass bubbles drifting on the Today page. Tap one to open it. */
+/** The projects as round glass bubbles drifting on the Today page. Press one to open it, or drag it to move it. */
 export function ProjectBubbles({ ctx }) {
   const { projects } = ctx.state;
+  const [spots, setSpots] = useState(placed);
   const go = (id) => { open(id); send('view', 'projects'); };
+  const drag = (e, p, x, y) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget;
+    const rem = remPx();
+    const from = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    let at = [x, y];
+    el.setPointerCapture(e.pointerId);
+    const move = (m) => {
+      const dx = m.clientX - from.x;
+      const dy = m.clientY - from.y;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      el.classList.add('is-dragging');
+      at = [Math.max(0, Math.min(innerWidth / rem - SIZE, x + dx / rem)), Math.max(0, Math.min(innerHeight / rem - SIZE, y + dy / rem))];
+      el.style.left = `${at[0]}rem`;
+      el.style.top = `${at[1]}rem`;
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.classList.remove('is-dragging');
+      if (!moved) { go(p.id); return; }
+      const next = { ...placed(), [p.id]: at.map((v) => Math.round(v * 10) / 10) };
+      localStorage.setItem(KEY, JSON.stringify(next));
+      setSpots(next);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
   return html`<div class="bubbles">${projects.map((p, i) => {
     const left = p.tasks.filter((t) => !t.done).length;
     const now = ctx.doing[p.id];
     const fresh = now?.asks?.length ? 'Needs your OK' : now ? 'Working' : ctx.live.news.includes(p.id) ? 'New answer' : null;
-    const [x, y] = SPOTS[i % SPOTS.length];
     const ring = Math.floor(i / SPOTS.length) * 4;
-    return html`<button key=${p.id} class=${`bubble ${fresh ? 'is-new' : ''}`} data-glass="thin" onClick=${() => go(p.id)} aria-label=${`Open ${p.name}${fresh ? `, ${fresh.toLowerCase()}` : ''}`}
-        style=${`left:${x + ring}rem;top:${y + ring}rem;--drift:${17 + (i * 5) % 9}s;--delay:${-i * 3.7}s;--dx:${i % 2 ? -1 : 1}`}>
+    const [x, y] = spots[p.id] ?? SPOTS[i % SPOTS.length].map((v) => v + ring);
+    return html`<button key=${p.id} class=${`bubble ${fresh ? 'is-new' : ''}`} data-glass="thin" title="Press to open, drag to move"
+        onPointerDown=${(e) => drag(e, p, x, y)} onClick=${(e) => e.detail === 0 && go(p.id)} aria-label=${`Open ${p.name}${fresh ? `, ${fresh.toLowerCase()}` : ''}`}
+        style=${`left:${x}rem;top:${y}rem;--drift:${17 + (i * 5) % 9}s;--delay:${-i * 3.7}s;--dx:${i % 2 ? -1 : 1}`}>
         <b>${p.name}</b><span>${fresh ?? (left ? `${left} to do` : '')}</span></button>`;
   })}</div>`;
 }

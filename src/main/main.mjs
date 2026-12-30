@@ -134,7 +134,7 @@ function openReal({ display, panes: list }, index) {
   const b = display.bounds;
   const size = fullscreen ? b : {
     x: Math.round(b.x + b.width * 0.08), y: Math.round(b.y + b.height * 0.08), width: Math.round(b.width * 0.84), height: Math.round(b.height * 0.84) };
-  const win = new BaseWindow({ ...size, title: 'Dayflock', icon: path.join(ROOT, 'assets/icon.png'), backgroundColor: '#0b2023', autoHideMenuBar: true, show: false, minWidth: 480, minHeight: 480 });
+  const win = new BaseWindow({ ...size, title: 'Dayflock', icon: path.join(ROOT, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/icon.png'), backgroundColor: '#0b2023', autoHideMenuBar: true, show: false, minWidth: 480, minHeight: 480 });
   win.setMenu(null);
   // Bounds are set twice because Windows rescales a window when it lands on a screen with another zoom level.
   win.setBounds(size);
@@ -147,6 +147,13 @@ function openReal({ display, panes: list }, index) {
     view.webContents.loadURL(PAGE);
     return { role, rect, view, contents: view.webContents };
   });
+  // One taskbar button for Dayflock: the window with the main screen. The others follow it when it is hidden or shown.
+  if (!list.some((p) => p.role === 'main')) win.setSkipTaskbar(true);
+  else {
+    const others = () => windows.filter((o) => o.win !== win && !o.win.isDestroyed()).map((o) => o.win);
+    win.on('minimize', () => others().forEach((o) => o.minimize()));
+    win.on('restore', () => others().forEach((o) => o.restore()));
+  }
   const fit = () => {
     if (win.isDestroyed()) return;
     const { width, height } = win.getContentBounds();
