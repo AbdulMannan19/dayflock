@@ -48,6 +48,17 @@ test('the example day is full, and starting fresh empties it but keeps settings'
   assert.equal(fresh.settings.sky, 'dawn');
 });
 
+test('clearing the example day keeps what you added next to it', () => {
+  let s = exampleState(DAY);
+  s = reduce(s, { type: 'item/add', item: { id: 'mine', title: 'Dentist', date: DAY, time: null } });
+  s = reduce(s, { type: 'note/add', note: { id: 'n', text: 'My own note', day: DAY } });
+  s = reduce(s, { type: 'goal/add', goal: { id: 'g', title: 'My own goal', area: 'work', done: false } });
+  const fresh = reduce(s, { type: 'fresh' });
+  assert.deepEqual([fresh.items, fresh.notes, fresh.goals].map((l) => l.map((x) => x.id)), [['mine'], ['n'], ['g']]);
+  assert.equal(fresh.example, false);
+  assert.deepEqual(reduce(fresh, { type: 'fresh' }).notes, []);
+});
+
 test('dates', () => {
   assert.equal(weekStart('2027-01-03'), '2026-12-28');
   assert.equal(niceTime('16:30'), '4:30 pm');

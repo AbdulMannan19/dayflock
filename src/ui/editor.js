@@ -4,7 +4,20 @@ import { AREAS } from '../shared/state.mjs';
 const REPEATS = [['', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week']];
 
 /** Change or delete one plan. Saves as you go through the Save button only. */
-export function Editor({ item, day, act, close }) {
+const FROM = { google: ['Google Calendar', 'Open it there'], todo: ['Microsoft To Do', 'Open To Do'] };
+
+/** Plans from outside are changed where they live. */
+function Outside({ item, close }) {
+  const [name, label] = FROM[item.from];
+  return html`<div class="veil" onPointerDown=${(e) => e.target === e.currentTarget && close()}><div class="sheet editor" role="dialog" aria-label=${item.title}>
+    <button class="slip-close" onClick=${close} aria-label="Close"><${Icon} name="close" /></button>
+    <p class="editor-title">${item.title}</p><p class="hint">This comes from ${name}. Change it there and it changes here within a few minutes.</p>
+    <div class="editor-end"><span></span><button class="solid" onClick=${() => { window.dayflock.send('link', item.link ?? 'https://to-do.live.com/tasks/'); close(); }}>${label}</button></div></div></div>`;
+}
+
+export const Editor = (props) => (props.item.from ? html`<${Outside} ...${props} />` : html`<${Change} ...${props} />`);
+
+function Change({ item, day, act, close }) {
   const [draft, setDraft] = useState({ title: item.title, date: item.repeat ? item.date : day, time: item.time ?? '', repeat: item.repeat ?? '', area: item.area });
   const first = useRef();
   useEffect(() => { first.current?.focus(); first.current?.select(); }, []);

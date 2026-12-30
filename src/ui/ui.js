@@ -28,6 +28,11 @@ const PATHS = {
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   back: 'M14.5 5.5 8 12l6.5 6.5',
   next: 'M9.5 5.5 16 12l-6.5 6.5',
+  up: 'M12 19V5.5M6 11.2l6-6 6 6',
+  clip: 'M18.5 11.5l-6.6 6.6a4 4 0 0 1-5.7-5.7l7-7a2.7 2.7 0 0 1 3.8 3.8l-7 7a1.3 1.3 0 0 1-1.9-1.9l6.2-6.2',
+  shot: 'M4 8.5V5h3.5M16.5 5H20v3.5M20 15.5V19h-3.5M7.5 19H4v-3.5M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6',
+  file: 'M7 3.8h6.5L18 8.3v11.9H7ZM13.2 4v4.6h4.6',
+  folder: 'M3.8 6.5h5.7l2 2.4h8.7v9.6H3.8Z',
   check: 'M5.5 12.6l4.4 4.4 8.8-9.6',
 };
 export const Icon = ({ name }) => html`<svg class=${`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;

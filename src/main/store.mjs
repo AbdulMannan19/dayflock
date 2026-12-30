@@ -12,6 +12,9 @@ export function openStore(dir) {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     const base = emptyState();
     state = { ...base, ...saved, settings: { ...base.settings, ...saved.settings } };
+    // Up to version 1.0 there was only a yes or no for Claude.
+    if (saved.settings?.claude !== undefined) { state.settings.ai ??= 'off'; if (saved.settings.claude) state.settings.ai = 'claude'; delete state.settings.claude; }
+    if (state.settings.ai !== 'claude') state.settings.ai = 'off';
     if (state.example) state.logs = { ...exampleLogs(iso(new Date())), ...state.logs };
   } catch (err) {
     if (err.code !== 'ENOENT') {

@@ -8,13 +8,15 @@ export const BUILTIN = [
   { id: 'supplements', name: 'Supplements', size: 'medium' },
   { id: 'pages', name: 'Reading', unit: 'pages', keeps: 'total', size: 'medium' },
   { id: 'steps', name: 'Steps', unit: 'steps', keeps: 'total', size: 'large' },
+  { id: 'hub', name: 'Projects', size: 'wide' },
 ];
-export const DECK = BUILTIN.map((b) => b.id);
+/** The cards a new planner starts with. */
+export const DECK = ['water', 'sleep', 'supplements', 'pages', 'steps'];
 export const LOOKS = ['line', 'bars', 'ring', 'habit'];
 export const SIZES = { small: 0.82, medium: 1.08, large: 1.3, wide: 2.2 };
 const PAGE = 5.45;
 
-export const isBuiltin = (id) => DECK.includes(id);
+export const isBuiltin = (id) => BUILTIN.some((b) => b.id === id);
 
 /** The cards on show, in order, each with everything needed to draw it. */
 export const cardsOf = (state) => state.deck.flatMap((id) => {

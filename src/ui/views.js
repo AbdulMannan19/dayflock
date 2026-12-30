@@ -154,7 +154,7 @@ export function Year({ ctx }) {
       <section class="card year" data-glass="pane">
         <header><h1>${year}</h1><span class="tab">${wait > 0 ? `starts in ${wait} day${wait === 1 ? '' : 's'}` : `${done} of ${goals.length} reached`}</span></header>
         <ul class="goals">
-          ${goals.slice(0, 8).map((g) => html`<li key=${g.id} class=${`${g.done ? 'is-done' : ''} ${ctx.incoming.has(g.id) ? 'is-coming' : ''}`}>
+          ${goals.map((g) => html`<li key=${g.id} class=${`${g.done ? 'is-done' : ''} ${ctx.incoming.has(g.id) ? 'is-coming' : ''}`}>
             <button class="goal-tick" data-perch=${`goal:${g.id}`} aria-pressed=${g.done} aria-label=${`Reached: ${g.title}`} onClick=${() => { sound.tap(); ctx.act({ type: 'goal/toggle', id: g.id }); }}>
               ${g.done ? html`<${Icon} name="check" />` : html`<${Bird} area=${g.area} />`}</button>
             <span>${g.title}</span>
@@ -172,9 +172,9 @@ export function Notes({ ctx }) {
   return html`
     <div class="page notes">
       <h1>Notes</h1>
-      ${state.notes.length ? html`<div class="notes-list">${state.notes.slice(0, 24).map((n) => {
+      ${state.notes.length ? html`<div class="notes-list">${state.notes.map((n) => {
     const d = fromIso(n.day);
-    return html`<article class=${`card note ${ctx.incoming.has(n.id) ? 'is-coming' : ''}`} data-glass="pane" key=${n.id} data-perch=${`note:${n.id}`}>
+    return html`<article class=${`note ${ctx.incoming.has(n.id) ? 'is-coming' : ''}`} key=${n.id} data-perch=${`note:${n.id}`}>
           <p>${n.text}</p><time>${d.getDate()} ${MONTH_NAMES[d.getMonth()]}</time>
           <button class="slip-close" onClick=${() => ctx.act({ type: 'note/remove', id: n.id })} aria-label="Delete note"><${Icon} name="close" /></button>
         </article>`;

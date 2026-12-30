@@ -8,7 +8,7 @@ export const AREAS = [
   { id: 'people', name: 'People' }, { id: 'fun', name: 'Fun' },
 ];
 
-export const VIEWS = ['today', 'week', 'year', 'notes'];
+export const VIEWS = ['today', 'week', 'year', 'notes', 'projects', 'chat'];
 
 let counter = 0;
 export const newId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -18,12 +18,14 @@ const EMPTY_LOG = { water: 0, sleep: 0, pages: 0, steps: 0, supplements: {} };
 export const emptyState = () => ({
   version: 1,
   example: false,
-  settings: { sky: 'fjord', sound: true, third: false, claude: false },
+  // ai: who you talk to. claude (your Claude Code) or off (built-in rules).
+  settings: { sky: 'fjord', sound: true, third: false, screens: 'auto', ai: 'off' },
   targets: { water: 8, sleep: 8, pages: 20, steps: 8000 },
   supplements: ['Vitamin D', 'Magnesium', 'Omega 3'],
   items: [],
   goals: [],
   notes: [],
+  projects: [], // { id, name, note, folder, files: [{ path, name }], tasks: [{ id, text, done }], session }
   areas: Object.fromEntries(AREAS.map((a) => [a.id, 5])),
   logs: {},
   trackers: [], // things you added yourself: { id, name, unit, goal, start, step, keeps, look, size, colour, words }
@@ -102,9 +104,16 @@ const without = (object, key) => Object.fromEntries(Object.entries(object).filte
 const shown = (state, id) => (state.deck.includes(id) ? state.deck : [id, ...state.deck]);
 
 /** Your own trackers and widgets stay when the example day comes or goes. */
-const own = (state) => ({ settings: state.settings, trackers: state.trackers, coded: state.coded, deck: state.deck });
+const own = (state) => ({ settings: state.settings, trackers: state.trackers, coded: state.coded, deck: state.deck, projects: state.projects });
+const outside = (state) => state.items.filter((i) => i.from);
+
+/** Plans that come from Google Calendar or Microsoft To Do are changed there, not here. */
+export const isOutside = (state, id) => Boolean(state.items.find((i) => i.id === id)?.from);
+
+const inProject = (state, action, fn) => ({ ...state, projects: patch(state.projects, action.id, fn) });
 
 export function reduce(state, action) {
+  if (['item/edit', 'item/move', 'item/remove'].includes(action.type) && isOutside(state, action.id)) return state;
   switch (action.type) {
     case 'item/add': return { ...state, items: [...state.items, { done: {}, ...action.item }] };
     case 'item/edit': return { ...state, items: patch(state.items, action.id, (i) => ({ ...i, ...action.change })) };
@@ -133,6 +142,15 @@ export function reduce(state, action) {
     case 'goal/remove': return { ...state, goals: state.goals.filter((g) => g.id !== action.id) };
     case 'note/add': return { ...state, notes: [action.note, ...state.notes] };
     case 'note/remove': return { ...state, notes: state.notes.filter((n) => n.id !== action.id) };
+    case 'project/save': return { ...state, projects: put(state.projects, { note: '', folder: null, files: [], tasks: [], session: null, ...state.projects.find((p) => p.id === action.project.id), ...action.project }) };
+    case 'project/remove': return { ...state, projects: state.projects.filter((p) => p.id !== action.id), items: state.items.map((i) => (i.project === action.id ? { ...i, project: undefined } : i)) };
+    case 'project/task': return inProject(state, action, (p) => ({ ...p, tasks: [...p.tasks, { id: newId(), text: action.text, done: false }] }));
+    case 'project/tick': return inProject(state, action, (p) => ({ ...p, tasks: patch(p.tasks, action.task, (t) => ({ ...t, done: !t.done })) }));
+    case 'project/untask': return inProject(state, action, (p) => ({ ...p, tasks: p.tasks.filter((t) => t.id !== action.task) }));
+    case 'project/file': return inProject(state, action, (p) => (p.files.some((f) => f.path === action.file.path) ? p : { ...p, files: [...p.files, action.file] }));
+    case 'project/unfile': return inProject(state, action, (p) => ({ ...p, files: p.files.filter((f) => f.path !== action.path) }));
+    // Everything from one outside source is replaced at once.
+    case 'outside': return { ...state, items: [...state.items.filter((i) => i.from !== action.from), ...action.items] };
     case 'log': return addLog(state, action.day, action.entry);
     case 'area/set': return { ...state, areas: { ...state.areas, [action.area]: clamp(Math.round(action.score), 1, 10) } };
     case 'settings': return { ...state, settings: { ...state.settings, ...action.change } };
@@ -151,9 +169,18 @@ export function reduce(state, action) {
         coded: state.coded.filter((c) => c.id !== action.id), entries: without(state.entries, action.id) };
     }
     case 'deck': return { ...state, deck: [...new Set(action.ids)] };
-    case 'example': return { ...exampleState(action.day), ...own(state), entries: state.entries };
-    // Nothing in the example day uses your own trackers, so numbers you logged next to it are real.
-    case 'fresh': return { ...emptyState(), ...own(state), entries: state.example ? state.entries : {} };
+    case 'example': {
+      const example = exampleState(action.day);
+      return { ...example, ...own(state), items: [...example.items, ...outside(state)], entries: state.entries };
+    }
+    case 'fresh': {
+      if (!state.example) return { ...emptyState(), ...own(state), items: outside(state) };
+      // Only the made-up things go. What you added next to them stays, and so do numbers in your own trackers.
+      const made = exampleState();
+      const yours = (list, key) => state[list].filter((x) => !made[list].some((m) => m[key] === x[key]));
+      return { ...emptyState(), ...own(state), items: state.items.filter((i) => i.from || !made.items.some((m) => m.title === i.title)),
+        goals: yours('goals', 'title'), notes: yours('notes', 'text'), entries: state.entries };
+    }
     default: return state;
   }
 }

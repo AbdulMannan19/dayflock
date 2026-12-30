@@ -9,8 +9,9 @@ const isStrip = (d) => aspect(d) < 0.42 || aspect(d) > 3.8;
 /**
  * main: landscape layout. day: tall layout for the portrait monitor. third: small extra screen, opt-in.
  * @returns {Array<{display: object, panes: Array<{role: string, rect: {x:number,y:number,width:number,height:number}}>}>}
+ * screens: "auto" spreads over two monitors; "tall" or "wide" keeps everything on that one.
  */
-export function planWindows(displays, { primaryId, third = false } = {}) {
+export function planWindows(displays, { primaryId, third = false, screens = 'auto' } = {}) {
   const full = (d) => ({ x: 0, y: 0, width: d.bounds.width, height: d.bounds.height });
   const strips = displays.filter(isStrip);
   const usable = displays.filter((d) => !isStrip(d));
@@ -21,6 +22,8 @@ export function planWindows(displays, { primaryId, third = false } = {}) {
   const main = landscape.find((d) => d.id === primaryId)
     ?? landscape.sort((a, b) => area(b) - area(a))[0]
     ?? pool.find((d) => d.id === primaryId) ?? pool[0];
+  const alone = screens === 'tall' ? portrait[0] : screens === 'wide' ? landscape.find((d) => d.id === main.id) : null;
+  if (alone) return [{ display: alone, panes: [...splitPanes(alone.bounds.width, alone.bounds.height)] }];
   const day = portrait.find((d) => d.id !== main.id) ?? landscape.find((d) => d.id !== main.id);
 
   const windows = day

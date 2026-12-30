@@ -28,7 +28,7 @@ The first time you talk, Dayflock downloads a speech model (about 200 MB, one ti
 - The flock, your voice's ripples and anything you drag carry on from one screen to the other.
 - Move the mouse near the flock and it scatters.
 - Dayflock finds your screens and their positions by itself. The portrait one can be on either side.
-- **Only one monitor?** Both layouts share it.
+- **Only one monitor?** Both layouts share it. You can also keep Dayflock on just the vertical one from the menu, or on just the wide one under Settings.
 - **A third small screen,** like one built into a PC case, can show the time and what's next. Turn it on in the menu.
 
 ## What you can say
@@ -47,6 +47,18 @@ Say it all in one go if you like. Dayflock splits it up. When you finish a plan,
 ![The week](docs/week.webp)
 ![Goals, eight parts of life, and every day of the year](docs/year.webp)
 
+## Projects
+
+Each project has its own page with tasks, notes, files, plans, and a chat with Claude. Choose the project's folder and you can say "read my ideas file and write the next script". Claude does the work there and keeps the task list up to date.
+
+It uses your own [Claude Code](https://claude.com/claude-code) with your own settings. Anything those settings don't already allow, such as changing a file or running a command, waits on screen until you press **Allow** or **No**.
+
+## Google Calendar and Microsoft To Do
+
+Open **Settings** in the menu to connect them. Events and tasks show up beside your other plans and refresh every few minutes. Google Calendar is only read. Ticking a To Do task in Dayflock ticks it there too.
+
+Dayflock has no server of its own, so you make your own free app ID with Google or Microsoft once. Settings shows the steps, and Claude can walk you through them. Microsoft asks for an Azure account to do this.
+
 ## Connect your AI
 
 ![Cards for someone bulking, made by asking](docs/gym.webp)
@@ -61,7 +73,7 @@ It logs your numbers, changes your plans, and makes new cards while you watch. I
 
 ### Talk to Claude inside Dayflock
 
-If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the menu and choose **Talk to Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. It uses your own Claude account, can only touch Dayflock, and receives the words you say, not the audio. Choose **Stop talking to Claude** to go back to the built-in rules, which need no AI.
+If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the menu and choose **Talk to Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. The **Chat** page keeps the conversation and takes screenshots and files. It uses your own Claude account and receives the words you say, not the audio. Outside a project's chat it can only touch Dayflock. Choose **Stop talking to Claude** to go back to the built-in rules, which need no AI.
 
 ### Connect another AI app
 
@@ -103,7 +115,7 @@ To use your own, replace a photo in [src/wallpapers](src/wallpapers) and set its
 | --- | --- |
 | `Space` | Start or stop talking |
 | `/` | Type instead |
-| `1` `2` `3` `4` | Today, week, year, notes |
+| `1` to `6` | Today, week, year, notes, projects, chat |
 | `T` | Change the wallpaper |
 | `M` | Sound on or off |
 | `F11` | Full screen or windows |
@@ -111,9 +123,9 @@ To use your own, replace a photo in [src/wallpapers](src/wallpapers) and set its
 
 ## Your data
 
-Everything stays on your computer, in the `data` folder next to the code. Your voice is turned into words on your own machine by [Whisper](https://github.com/openai/whisper), and no audio is sent anywhere. The only download is the speech model, from Hugging Face.
+Everything stays on your computer, in the `data` folder next to the code. Your voice is turned into words on your own machine by [Whisper](https://github.com/openai/whisper), and no audio is sent anywhere. The only download is the speech model, from Hugging Face. Sign-ins are locked with your computer's own key store.
 
-If you connect an AI, whatever it reads from your planner goes to the company that runs that AI, like anything else you tell it. Dayflock sends nothing by itself, and nothing at all until you connect one.
+If you connect an AI, whatever it reads from your planner goes to the company that runs that AI, like anything else you tell it. If you connect Google Calendar or Microsoft To Do, Dayflock talks to them directly from your computer. Until you connect something, it sends nothing.
 
 ## How it works
 
@@ -121,8 +133,8 @@ If you connect an AI, whatever it reads from your planner goes to the company th
 - The wallpaper, flock and glass are WebGL. The scene is drawn first, then every pane reads it back, bent at the edges and frosted in the middle, so birds passing behind blur like the photo does.
 - Each bird's position is a formula of the time and its place on the whole desktop, so every window can draw its own part and they always match.
 - Speech runs through [Transformers.js](https://github.com/huggingface/transformers.js), on the graphics card when there is one.
-- Unless you turn on Claude, plans are understood by plain rules plus [chrono-node](https://github.com/wanasit/chrono), in [src/shared/parse.mjs](src/shared/parse.mjs).
-- **Talk to Claude** runs your own copy of Claude Code in the background, with Dayflock's tools and nothing else, in [src/main/assistant.mjs](src/main/assistant.mjs).
+- Unless you talk to Claude, plans are understood by plain rules plus [chrono-node](https://github.com/wanasit/chrono), in [src/shared/parse.mjs](src/shared/parse.mjs).
+- **Talk to Claude** runs your own copy of Claude Code in the background, in [src/main/assistant.mjs](src/main/assistant.mjs). For the planner it gets Dayflock's tools and nothing else. For a project it works in that folder and asks you first. The calendar and to-do sync is in [src/main/outside.mjs](src/main/outside.mjs).
 - The connector is in [src/connector](src/connector). It reaches the open app through a named pipe on your computer, not a network port, and edits the saved file when the app is closed.
 - There is no build step. Change a file and start it again. `npm test` runs the tests.
 

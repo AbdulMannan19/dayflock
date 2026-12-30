@@ -21,7 +21,7 @@ If you run in a browser or on a phone, you cannot reach their computer. Say so, 
 
 Keep Dayflock open while you work so they can see it (`npm start` in the folder). With it closed, changes are saved and show up next time.
 
-If they use Claude Code, tell them about **Talk to Claude** in Dayflock's menu: after that they can press space in the app and talk to Claude there.
+If they use Claude Code, tell them about **Talk to Claude** in Dayflock's menu: after that they can press space in the app and talk to Claude there. Each project also has its own chat, where Claude works in that project's folder.
 
 ## 2. Get to know them
 
@@ -66,7 +66,9 @@ It is their copy, so change anything they like. There is no build step: edit a f
 | Colours, wallpapers, spacing | `src/ui/skies.js`, `src/wallpapers`, `src/ui/styles.css` |
 | What is saved, and every change to it | `src/shared/state.mjs` |
 | What people can say out loud | `src/shared/parse.mjs` |
-| Talking to Claude in the app | `src/main/assistant.mjs`, and what it is told in `src/main/assistant.md` |
+| Talking to Claude in the app | `src/main/assistant.mjs`, and what it is told in `src/main/assistant.md` (the planner) and `src/main/worker.md` (inside a project) |
+| Google Calendar and Microsoft To Do | `src/main/outside.mjs` |
+| Projects, chat and settings pages | `src/ui/projects.js`, `src/ui/chat.js`, `src/ui/settings.js` |
 | The connector's tools | `src/connector/server.mjs` (what they accept), `src/connector/run.mjs` (what they do) |
 | Windows, screens, birds | `src/main/main.mjs` |
 

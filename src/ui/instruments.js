@@ -1,6 +1,7 @@
 // The row of cards, each on its own pane of glass: five built-in ones, and any you or your AI add.
 import { html, useRef, WeekBars } from './ui.js';
 import { CodedCard, TrackerCard } from './custom.js';
+import { HubCard } from './projects.js';
 import { columnsOf, pagesOf } from '../shared/widgets.mjs';
 import { logFor } from '../shared/state.mjs';
 import { addDays } from '../shared/dates.mjs';
@@ -171,6 +172,7 @@ export function Instruments({ ctx }) {
 
 const Slot = ({ ctx, card, builtin }) => {
   if (card.kind === 'tracker') return html`<${TrackerCard} ctx=${ctx} card=${card} />`;
+  if (card.id === 'hub') return html`<${HubCard} ctx=${ctx} />`;
   if (card.kind === 'coded') return html`<${CodedCard} ctx=${ctx} card=${card} />`;
   return builtin[card.id]();
 };

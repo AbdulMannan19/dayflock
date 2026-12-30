@@ -210,6 +210,8 @@ function say(text, undo = false, ms = 6000) {
   draw();
 }
 
+ctx.say = say;
+
 const count = (n, one, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : null);
 function summary(results) {
   const of = (type) => results.filter((r) => r.type === type).length;
@@ -242,6 +244,11 @@ const on = {
     clearTimeout(dumpTimer);
     dumpTimer = setTimeout(() => { clearDump(); }, 3400 + arrivals.length * 430);
     setTimeout(() => say(summary(results), true, 9000), 1200 + arrivals.length * 430);
+  },
+  /** Something changed in one conversation. */
+  thread({ thread, list, doing }) {
+    ctx.chats = { ...ctx.chats, [thread]: list };
+    ctx.doing = { ...ctx.doing, [thread]: doing ?? undefined };
   },
   chat(chat) {
     ctx.chat = chat;
@@ -304,9 +311,9 @@ addEventListener('keydown', (e) => {
   const typing = e.target.closest?.('input, select, textarea');
   if (e.key === 'Escape') { document.activeElement?.blur(); if (ctx.chat?.answer) clearDump(); return; }
   if (typing || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-  const views = { 1: 'today', 2: 'week', 3: 'year', 4: 'notes' };
+  const views = { 1: 'today', 2: 'week', 3: 'year', 4: 'notes', 5: 'projects', 6: 'chat' };
   if (e.key === ' ') { e.preventDefault(); if (role === 'main') ctx.talk(); else send('space'); } else if (views[e.key]) send('view', views[e.key]);
-  else if (e.key === '/' && role === 'main') { e.preventDefault(); send('view', 'today'); setTimeout(() => ctx.focusBox.current?.(), 60); } else if (e.key === 't') {
+  else if (e.key === '/' && role === 'main') { e.preventDefault(); if (ctx.live.view !== 'chat' && !(ctx.live.view === 'projects' && ctx.live.project)) send('view', 'today'); setTimeout(() => ctx.focusBox.current?.(), 60); } else if (e.key === 't') {
     ctx.act({ type: 'settings', change: { sky: nextSky(ctx.state.settings.sky) } });
   } else if (e.key === 'm') ctx.act({ type: 'settings', change: { sound: !ctx.state.settings.sound } });
 });

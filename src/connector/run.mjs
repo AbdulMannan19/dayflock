@@ -18,7 +18,9 @@ const trackerFor = (state, said) => {
   return all.find((t) => t.id === key) ?? all.find((t) => t.name.toLowerCase() === key || t.id === slug(said));
 };
 
-const planOut = (state, day) => (i) => defined({ id: i.id, title: i.title, date: day ?? i.date, time: i.time ?? undefined, minutes: i.mins ?? undefined, repeat: i.repeat ?? undefined, area: i.area, done: day ? isDone(i, day) : undefined });
+const ours = (item) => { if (item.from) fail(`"${item.title}" comes from ${item.from === 'google' ? 'Google Calendar' : 'Microsoft To Do'}. It can only be changed or removed there. It can be finished here.`); };
+
+const planOut = (state, day) => (i) => defined({ id: i.id, title: i.title, date: day ?? i.date, time: i.time ?? undefined, minutes: i.mins ?? undefined, repeat: i.repeat ?? undefined, area: i.area, project: i.project, from: { google: 'Google Calendar', todo: 'Microsoft To Do' }[i.from], done: day ? isDone(i, day) : undefined });
 
 const recent = (values, from) => Object.fromEntries(Object.entries(values).filter(([d]) => d >= from).sort());
 
@@ -39,6 +41,7 @@ const TOOLS = {
       ...(state.example && { example: 'The plans, goals, notes and built-in numbers are a made-up example day. Offer to call start_empty before adding real things.' }),
       plans: Object.fromEntries(Array.from({ length: days }, (_, i) => addDays(first, i)).map((d) => [d, itemsOn(state, d).map(planOut(state, d))]).filter(([, l]) => l.length)),
       goals: state.goals, notes: state.notes,
+      projects: state.projects.map(({ id, name, note, folder, tasks, files }) => ({ id, name, note: note.slice(0, 1500), folder: folder ?? undefined, tasks, files: files.map((f) => f.path) })),
       trackers: allTrackers(state).map((t) => ({ ...t, today: valueOn(state, t, today), recent: recent(valuesOf(state, t.id), from) })),
       supplements: { names: state.supplements, taken_today: Object.keys(logFor(state, today).supplements).filter((n) => logFor(state, today).supplements[n]) },
       life_areas: state.areas,
@@ -52,15 +55,17 @@ const TOOLS = {
     let next = state;
     for (const p of plans) {
       const id = newId();
-      const item = { id, title: p.title, date: p.date ?? today, time: p.time ?? null, mins: p.minutes ?? null, repeat: p.repeat ?? null, area: p.area ?? guessArea(p.title) };
+      const item = { id, title: p.title, date: p.date ?? today, time: p.time ?? null, mins: p.minutes ?? null, repeat: p.repeat ?? null, area: p.area ?? guessArea(p.title), project: p.project && find(state.projects, p.project, 'project').id };
       next = reduce(next, { type: 'item/add', item });
       arrivals.push({ id, area: item.area, perches: [`item:${id}:${item.date}`, `day:${item.date}`, 'later', 'ground'] });
     }
     return { state: next, arrivals, data: { added: next.items.slice(-plans.length).map(planOut(next)) }, say: plans.length === 1 ? `added “${plans[0].title}”` : `added ${plans.length} plans` };
   },
 
-  change_plan(state, { id, on, title, date, time, minutes, repeat, area }) {
+  change_plan(state, { id, on, title, date, time, minutes, repeat, area, project }) {
     const item = find(state.items, id, 'plan');
+    ours(item);
+    if (project) find(state.projects, project, 'project');
     let next = state;
     if (on && item.repeat) {
       if (!happensOn(item, on)) fail(`"${item.title}" does not happen on ${on}.`);
@@ -69,7 +74,7 @@ const TOOLS = {
       id = newId();
       next = reduce(next, { type: 'item/add', item: { ...item, id, date: on, repeat: null, done: {}, skip: undefined } });
     }
-    next = reduce(next, { type: 'item/edit', id, change: defined({ title, date, time, mins: minutes, area, repeat: on ? undefined : repeat }) });
+    next = reduce(next, { type: 'item/edit', id, change: defined({ title, date, time, mins: minutes, area, project, repeat: on ? undefined : repeat }) });
     const now = find(next.items, id, 'plan');
     return { state: next, data: { plan: planOut(next)(now) }, say: `changed “${now.title}”`,
       arrivals: [{ id: now.id, area: now.area, perches: [`item:${now.id}:${now.date}`, `day:${now.date}`, 'later'] }] };
@@ -96,6 +101,19 @@ const TOOLS = {
   add_note(state, { text }, { today }) {
     const note = { id: newId(), text, day: today };
     return { state: reduce(state, { type: 'note/add', note }), data: { note }, say: 'added a note', arrivals: [{ id: note.id, area: 'mind', perches: [`note:${note.id}`, 'tab:notes'] }] };
+  },
+
+  save_project(state, { id, name, note, add_tasks = [], finish_tasks = [], reopen_tasks = [], remove_tasks = [] }) {
+    const known = id ? find(state.projects, id, 'project') : state.projects.find((p) => p.name.toLowerCase() === name?.toLowerCase());
+    if (!known && !name) fail('A new project needs a name.');
+    if (!known && state.projects.length >= 60) fail('That is too many projects. Remove one first.');
+    for (const t of [...finish_tasks, ...reopen_tasks, ...remove_tasks]) find(known?.tasks ?? [], t, 'task');
+    const tasks = [...(known?.tasks ?? []), ...add_tasks.map((text) => ({ id: newId(), text, done: false }))]
+      .filter((t) => !remove_tasks.includes(t.id)).map((t) => (finish_tasks.includes(t.id) ? { ...t, done: true } : reopen_tasks.includes(t.id) ? { ...t, done: false } : t));
+    const key = known?.id ?? newId();
+    const next = reduce(state, { type: 'project/save', project: defined({ id: key, name, note, tasks }) });
+    const project = find(next.projects, key, 'project');
+    return { state: next, data: { project: { id: key, name: project.name, note: project.note, tasks: project.tasks } }, say: known ? `updated “${project.name}”` : `made the project “${project.name}”` };
   },
 
   log(state, { entries }, { today }) {
@@ -161,6 +179,7 @@ const TOOLS = {
   },
 
   remove(state, { what, id, on }) {
+    if (what === 'plan') ours(find(state.items, id, 'plan'));
     if (what === 'plan' && on) {
       const item = find(state.items, id, 'plan');
       if (!happensOn(item, on)) fail(`"${item.title}" does not happen on ${on}.`);
@@ -171,8 +190,8 @@ const TOOLS = {
       return { state: reduce(state, { type: 'widget/remove', id }), say: `removed the “${card.name}” card`,
         text: isBuiltin(id) ? `${card.name} is hidden. arrange_widgets can bring it back.` : `${card.name} and everything it kept are gone. undo can bring it back.` };
     }
-    const thing = find(state[{ plan: 'items', goal: 'goals', note: 'notes' }[what]], id, what);
-    return { state: reduce(state, { type: `${what === 'plan' ? 'item' : what}/remove`, id }), text: `Removed the ${what} "${thing.title ?? thing.text}".`, say: `removed “${(thing.title ?? thing.text).slice(0, 40)}”` };
+    const thing = find(state[{ plan: 'items', goal: 'goals', note: 'notes', project: 'projects' }[what]], id, what);
+    return { state: reduce(state, { type: `${what === 'plan' ? 'item' : what}/remove`, id }), text: `Removed the ${what} "${thing.title ?? thing.text ?? thing.name}".`, say: `removed “${(thing.title ?? thing.text ?? thing.name).slice(0, 40)}”` };
   },
 
   change_settings(state, { goals, supplements, life_areas, wallpaper, sound }) {
@@ -187,7 +206,7 @@ const TOOLS = {
 
   start_empty(state) {
     if (!state.example) fail('This is the person’s real planner, not the example day, so it was left alone.');
-    return { state: reduce(state, { type: 'fresh' }), text: 'The example day is gone. Trackers, widgets and the numbers in them were kept.', say: 'cleared the example day' };
+    return { state: reduce(state, { type: 'fresh' }), text: 'The example day is gone. What the person added themselves was kept.', say: 'cleared the example day' };
   },
 };
 

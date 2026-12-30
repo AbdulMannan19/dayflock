@@ -1,16 +1,20 @@
-import { app, BaseWindow, BrowserWindow, WebContentsView, clipboard, ipcMain, net, protocol, screen, session } from 'electron';
+import { app, BaseWindow, BrowserWindow, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, net, protocol, screen, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { planWindows, splitPanes } from './displays.mjs';
 import { openStore } from './store.mjs';
-import { applyDump, newId, reduce } from '../shared/state.mjs';
+import { applyDump, isOutside, newId, reduce } from '../shared/state.mjs';
 import { parseDump } from '../shared/parse.mjs';
 import { iso } from '../shared/dates.mjs';
 import { openBridge } from '../connector/bridge.mjs';
 import { runTool } from '../connector/run.mjs';
 import { widgetPage } from './widget-page.mjs';
-import { NoClaude, openAssistant } from './assistant.mjs';
+import { NoClaude, Stopped, homeOf, openAssistant, openWorker } from './assistant.mjs';
+import { openChats } from './chats.mjs';
+import { takeFile } from './files.mjs';
+import { openOutside } from './outside.mjs';
+import { openSecrets } from './secrets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DATA = process.env.DAYFLOCK_DATA ?? path.join(ROOT, 'data');
@@ -33,7 +37,12 @@ if (!FAKE && !app.requestSingleInstanceLock()) app.quit();
 
 let store;
 let closeBridge = null;
-let assistant = null;
+let claude = null; // the planner's voice, through Claude Code
+let chats;
+let secrets;
+let outside;
+const workers = new Map(); // project id -> Claude working in its folder
+const doing = {}; // chat -> { step, ask }, while it is being answered
 let windows = []; // { win, panes: [{ role, rect, contents, view? }] }
 let undo = null;
 let undoFor = 0; // when an AI last changed something, so one request of many steps is undone in one go
@@ -43,6 +52,7 @@ let fullscreen = !WINDOWED;
 const live = {
   launched: 0, view: 'today', viewAt: 0, viewFrom: 'today', day: null,
   listening: false, listeningAt: 0, voice: { status: 'idle', progress: 0 },
+  project: null, outside: {}, news: [], // news: chats with an answer not looked at yet
 };
 
 const panes = () => windows.flatMap((w) => w.panes);
@@ -62,15 +72,20 @@ const snapshot = (sender) => ({
   role: panes().find((p) => p.contents === sender)?.role ?? 'main',
   state: store.get(), live, world: world(),
   screens: FAKE ? FAKE.split(';').length : screen.getAllDisplays().length,
-  fullscreen,
+  fullscreen, chats: chats.all(), doing,
 });
 
 const pushState = () => broadcast('state', store.get());
 const setLive = (change) => { Object.assign(live, change); broadcast('live', live); };
 
+/** The chat that is open on the main screen, if any. */
+const threadOnShow = () => (live.view === 'chat' ? 'main' : live.view === 'projects' ? live.project : null);
+const seen = () => { const at = threadOnShow(); if (at && live.news.includes(at)) setLive({ news: live.news.filter((t) => t !== at) }); };
+
 function setView(view) {
   if (view === live.view) return;
   setLive({ viewFrom: live.view, view, viewAt: Date.now() });
+  seen();
 }
 
 // ---------- windows ----------
@@ -159,7 +174,7 @@ let layoutKey = '';
 function layout() {
   const displays = FAKE ? fakeDisplays() : screen.getAllDisplays();
   const primaryId = FAKE ? 1 : screen.getPrimaryDisplay().id;
-  const plan = planWindows(displays, { primaryId, third: store.get().settings.third });
+  const plan = planWindows(displays, { primaryId, third: store.get().settings.third, screens: store.get().settings.screens });
   const key = JSON.stringify([fullscreen, plan.map((p) => [p.display.id, p.display.bounds, p.panes.map((q) => q.role)])]);
   if (key === layoutKey) return;
   layoutKey = key;
@@ -246,8 +261,15 @@ async function picture({ widget, screen: role = 'main' }) {
   return { image: image.toPNG().toString('base64'), text: widget && problemsOf(widget).length ? `Errors: ${problemsOf(widget).join('; ')}` : '' };
 }
 
-async function answerAI({ tool, args = {}, client }) {
+async function answerAI({ tool, args = {}, client, inside = '' }) {
   const who = nameOf(client);
+  if (tool === 'approve') return approve(inside.replace('project:', ''), args);
+  if (tool === 'work_on_project') {
+    const project = store.get().projects.find((p) => p.id === args.project);
+    if (!project) throw new Error('There is no project with that id. Call get_planner to see the ids.');
+    talk(project.id, args.request);
+    return { text: `Started on "${project.name}". The answer will show in that project's chat.` };
+  }
   if (tool === 'see_screen') return picture(args);
   if (tool === 'undo') {
     if (!undoFor || !undo) throw new Error('There is nothing of yours to undo.');
@@ -262,6 +284,7 @@ async function answerAI({ tool, args = {}, client }) {
   store.set(state);
   pushState();
   if (say) broadcast('toast', { text: `${who} ${say}`, undo: true });
+  outside.changed();
   if (tool === 'save_widget') problems.delete(data.id);
   if (show) await askMain({ show });
   if (arrivals.length) sendBirds(arrivals, { gap: 260 });
@@ -289,52 +312,175 @@ function sortIt(text) {
   setTimeout(() => sendBirds(arrivals, { delay: 500 }), 120);
 }
 
-/** Sends what was said to the person's own Claude, and shows its answer. */
-let chatId = 0;
-async function talkToClaude(text) {
-  const id = ++chatId;
-  const show = (change) => { if (id === chatId) broadcast('chat', { said: text, ...change }); };
-  show({ step: 'Claude is on it' });
+// ---------- talking to Claude ----------
+
+/** Claude, or null when Dayflock sorts things by its own rules. */
+const brain = () => (store.get().settings.ai === 'claude' ? claude : null);
+
+function workerFor(id) {
+  if (!workers.has(id)) {
+    const project = () => store.get().projects.find((p) => p.id === id);
+    workers.set(id, openWorker(DATA, project, (session) => {
+      if (project() && project().session !== session) { store.set(reduce(store.get(), { type: 'project/save', project: { id, session } })); pushState(); }
+    }));
+  }
+  return workers.get(id);
+}
+
+const pushChat = (thread) => broadcast('thread', { thread, list: chats.get(thread), doing: doing[thread] ?? null });
+const setDoing = (thread, now) => { if (now) doing[thread] = { ...doing[thread], ...now }; else delete doing[thread]; pushChat(thread); };
+const nameOfThread = (thread) => store.get().projects.find((p) => p.id === thread)?.name ?? 'Chat';
+
+/** A chat with an answer the person hasn't seen gets a mark, and a message on screen. */
+function news(thread, text) {
+  if (threadOnShow() === thread) return;
+  if (!live.news.includes(thread)) setLive({ news: [...live.news, thread] });
+  broadcast('toast', { text });
+}
+
+/** Says something in a chat: "main", or a project's id. */
+async function talk(thread, text, files = []) {
+  const project = thread === 'main' ? null : store.get().projects.find((p) => p.id === thread);
+  if (thread !== 'main' && !project) return;
+  const ai = project ? workerFor(thread) : brain();
+  if (!ai) return;
+  chats.add(thread, { who: 'you', text, files: files.map(({ id, name, kind }) => ({ id, name, kind })) });
+  setDoing(thread, { step: 'Thinking' });
+  let end;
   try {
-    show({ answer: await assistant.ask(text, (step) => show({ step })) });
+    end = { who: 'ai', text: await ai.ask(text, (step) => setDoing(thread, { step }), files) };
   } catch (err) {
-    if (err instanceof NoClaude) handlers.do({ type: 'settings', change: { claude: false } });
-    if (err.acted) { show({ answer: `Something went wrong halfway: ${err.message}` }); return; }
+    end = err instanceof Stopped ? { who: 'ai', text: 'Stopped.', bad: true }
+      : { who: 'ai', bad: true, text: err instanceof NoClaude ? 'Claude Code isn’t installed on this computer. Install it and sign in, then try again.' : `That didn’t work: ${err.message}` };
+  }
+  if (thread !== 'main' && !store.get().projects.some((p) => p.id === thread)) return;
+  chats.add(thread, end);
+  setDoing(thread, ai.busy() ? { step: 'Thinking' } : null);
+  news(thread, `${nameOfThread(thread)}: ${end.bad ? 'something needs a look' : 'there’s an answer'}`);
+}
+
+/** Something said on the Today page: the answer shows there in large letters, and is kept in the chat. */
+let chatId = 0;
+async function talkOnToday(text) {
+  const id = ++chatId;
+  const ai = brain();
+  const show = (change) => { if (id === chatId) broadcast('chat', { said: text, ...change }); };
+  const step = (what) => { show({ step: what }); setDoing('main', { step: what }); };
+  chats.add('main', { who: 'you', text });
+  step('Claude is on it');
+  const end = (message) => { chats.add('main', { who: 'ai', ...message }); setDoing('main', ai.busy() ? { step: 'Thinking' } : null); };
+  try {
+    const answer = await ai.ask(text, step);
+    end({ text: answer });
+    show({ answer });
+  } catch (err) {
+    if (err instanceof Stopped) { end({ text: 'Stopped.', bad: true }); if (id === chatId) broadcast('chat', null); return; }
+    if (err instanceof NoClaude) handlers.do({ type: 'settings', change: { ai: 'off' } });
+    if (err.acted) { const what = `Something went wrong halfway: ${err.message}`; end({ text: what, bad: true }); show({ answer: what }); return; }
     if (id === chatId) broadcast('chat', null);
+    const why = err instanceof NoClaude ? 'Claude Code isn’t installed here' : 'Claude couldn’t answer';
+    end({ text: `${why} (${err.message}), so Dayflock sorted it by itself.`, bad: true });
     sortIt(text);
     console.warn(`Claude: ${err.message}`);
-    const why = err instanceof NoClaude ? 'Claude Code isn’t installed here' : 'Claude couldn’t answer';
     setTimeout(() => broadcast('toast', { text: `${why}, so Dayflock sorted it by itself` }), 300);
   }
 }
 
+// ---------- asking the person before Claude does something on their computer ----------
+
+const EDITS = ['Edit', 'Write', 'NotebookEdit'];
+const editsOk = new Set(); // projects whose files may be edited without asking, until Dayflock closes
+const asks = new Map();
+let approvalId = 0;
+
+async function approve(thread, { tool_name: tool, input }) {
+  const project = store.get().projects.find((p) => p.id === thread);
+  const no = (message) => ({ text: JSON.stringify({ behavior: 'deny', message }) });
+  if (!project) return no('Dayflock could not tell which project this is for.');
+  const file = input.file_path ?? input.notebook_path;
+  const home = path.resolve(homeOf(DATA, project));
+  const inside = file ? path.relative(home, path.resolve(home, file)) : '';
+  // Hidden folders such as .git and .claude hold settings that can run things, so those always ask.
+  const inFolder = Boolean(inside) && !path.isAbsolute(inside) && !inside.split(path.sep).some((part) => part.startsWith('.'));
+  const edits = EDITS.includes(tool) && inFolder;
+  if (edits && editsOk.has(thread)) return { text: JSON.stringify({ behavior: 'allow', updatedInput: input }) };
+  const id = ++approvalId;
+  const ask = tool === 'AskUserQuestion' ? { id, questions: input.questions }
+    : { id, title: { Bash: 'Run this command?', PowerShell: 'Run this command?', Write: 'Write this file?', Edit: 'Change this file?', WebFetch: 'Open this page?', WebSearch: 'Search the web?', Read: 'Read this file?' }[tool] ?? `Use ${tool.replace(/^mcp__/, '').replaceAll('__', ': ').replaceAll('_', ' ')}?`,
+      why: input.description ?? null, detail: input.command ?? (file ? `${file}${input.new_string !== undefined ? `\n\n- ${input.old_string}\n+ ${input.new_string}` : input.content !== undefined ? `\n\n${input.content}` : ''}` : input.url ?? input.query ?? JSON.stringify(input, null, 2)), edits };
+  const answer = await new Promise((resolve) => {
+    asks.set(id, { thread, resolve });
+    setDoing(thread, { asks: [...(doing[thread]?.asks ?? []), ask] });
+    news(thread, `${project.name} needs your OK`);
+  });
+  asks.delete(id);
+  if (doing[thread]) setDoing(thread, { asks: (doing[thread].asks ?? []).filter((a) => a.id !== id) });
+  if (answer.answers) return { text: JSON.stringify({ behavior: 'allow', updatedInput: { ...input, answers: answer.answers } }) };
+  if (!answer.ok) return no(answer.why ?? 'The person said no.');
+  if (answer.always && edits) editsOk.add(thread);
+  return { text: JSON.stringify({ behavior: 'allow', updatedInput: input }) };
+}
+
+const OUTSIDE = { google: 'Google Calendar', todo: 'Microsoft To Do' };
+
 const handlers = {
   do(action) {
     const before = store.get();
+    if (['item/edit', 'item/move', 'item/remove'].includes(action.type) && isOutside(before, action.id)) {
+      broadcast('toast', { text: `This comes from ${OUTSIDE[before.items.find((i) => i.id === action.id).from]}. Change it there and it changes here` });
+      return;
+    }
     undoFor = 0;
     let next = action;
     if (action.type === 'item/add' && !action.item.id) next = { ...action, item: { ...action.item, id: newId() } };
     if (action.type === 'example') next = { ...action, day: today() };
     const state = reduce(before, next);
-    if (['item/remove', 'goal/remove', 'note/remove', 'example', 'fresh'].includes(action.type)) {
+    if (action.type === 'project/remove') { workers.get(action.id)?.stop(); workers.delete(action.id); if (live.project === action.id) setLive({ project: null }); }
+    if (['item/remove', 'goal/remove', 'note/remove', 'project/remove', 'example', 'fresh'].includes(action.type)) {
       undo = before;
-      const what = { 'item/remove': 'Deleted', 'goal/remove': 'Goal deleted', 'note/remove': 'Note deleted', example: 'Example day loaded', fresh: 'Everything cleared' }[action.type];
+      const what = { 'item/remove': 'Deleted', 'goal/remove': 'Goal deleted', 'note/remove': 'Note deleted', 'project/remove': 'Project removed. Its folder is untouched', example: 'Example day loaded', fresh: 'Cleared' }[action.type];
       broadcast('toast', { text: what, undo: true });
     }
     store.set(state);
     pushState();
-    if (action.type === 'settings' && 'third' in action.change) layout();
-    if (action.type === 'settings' && 'claude' in action.change) { if (action.change.claude) assistant.warm(); else assistant.stop(); }
+    outside.changed();
+    if (action.type !== 'settings') return;
+    if ('third' in action.change || 'screens' in action.change) layout();
+    if ('ai' in action.change) { if (action.change.ai === 'claude') claude.warm(); else claude.stop(); }
   },
+  /** Words by voice or keyboard. They go to whatever is open: a project, the chat, or the planner. */
   dump({ text }) {
-    if (store.get().settings.claude) talkToClaude(text); else sortIt(text);
+    const at = threadOnShow();
+    if (at && (at !== 'main' || brain())) talk(at, text);
+    else if (brain()) talkOnToday(text);
+    else { setView('today'); sortIt(text); }
   },
+  talk({ thread, text, files = [] }) { if (thread !== 'main' || brain()) talk(thread, String(text ?? ''), files.filter((f) => typeof f?.path === 'string')); },
+  stop(thread) {
+    for (const [id, ask] of asks) if (ask.thread === thread) { asks.delete(id); ask.resolve({ ok: false, why: 'The person pressed Stop.' }); }
+    if (thread === 'main') brain()?.stop(); else workers.get(thread)?.stop();
+  },
+  approve({ id, ...answer }) { asks.get(id)?.resolve(answer); },
+  /** A clean slate: the messages go, and Claude forgets the conversation. */
+  forget(thread) {
+    handlers.stop(thread);
+    editsOk.delete(thread);
+    if (store.get().projects.some((p) => p.id === thread)) { store.set(reduce(store.get(), { type: 'project/save', project: { id: thread, session: null } })); pushState(); }
+    chats.clear(thread);
+    setDoing(thread, null);
+  },
+  project(id) { setLive({ project: id }); seen(); },
+  reveal(file) { if (fs.existsSync(file)) shell.showItemInFolder(path.resolve(file)); else broadcast('toast', { text: 'That file isn’t there any more' }); },
+  link(url) { if (/^https:\/\/([a-z0-9-]+\.)*(google\.com|microsoft\.com|live\.com|azure\.com|office\.com)\//.test(url)) shell.openExternal(url); },
+  disconnect(id) { outside.disconnect(id); },
+  sync(id) { outside.sync(id); },
   undo() {
     if (!undo) return;
     store.set(undo);
     undo = null;
     undoFor = 0;
     pushState();
+    outside.changed();
     broadcast('toast', { text: 'Undone' });
   },
   found({ id, rank, perch, x, y }) {
@@ -356,7 +502,10 @@ const handlers = {
   },
   day(day) { setLive({ day }); },
   listening(on) {
-    if (on) { setView('today'); if (store.get().settings.claude) assistant.warm(); }
+    if (on) {
+      if (!threadOnShow()) setView('today');
+      if (threadOnShow() === null || live.view === 'chat') brain()?.warm();
+    }
     setLive({ listening: on, listeningAt: Date.now() });
   },
   voice(voice) { setLive({ voice }); },
@@ -377,6 +526,50 @@ let dragTimer = null;
 const point = (d) => (FAKE ? { x: d.x, y: d.y } : screen.getCursorScreenPoint());
 
 ipcMain.handle('hello', (e) => snapshot(e.sender));
+/** Hides Dayflock for a moment, so the picture shows what is behind it. */
+async function screenshot() {
+  const at = panes().find((p) => p.role === 'main') ?? panes()[0];
+  if (FAKE) return takeFile(DATA, { name: 'screenshot.png', bytes: (await at.contents.capturePage()).toPNG() });
+  const { win } = windows.find((w) => w.panes.includes(at));
+  const display = screen.getDisplayMatching(win.getBounds());
+  const size = { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor) };
+  for (const w of windows) w.win.setOpacity(0);
+  await new Promise((done) => setTimeout(done, 350));
+  try {
+    const shots = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const shot = shots.find((s) => s.display_id === String(display.id)) ?? shots[0];
+    return takeFile(DATA, { name: 'screenshot.png', bytes: shot.thumbnail.toPNG() });
+  } finally { for (const w of windows) w.win.setOpacity(1); }
+}
+
+/** What the screens can ask for and wait on. */
+const questions = {
+  attach: (files) => files.map((f) => takeFile(DATA, f)),
+  screenshot,
+  async folder(id) {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ title: 'Choose the project’s folder', properties: ['openDirectory', 'createDirectory'] });
+    if (canceled || !store.get().projects.some((p) => p.id === id)) return null;
+    // Claude starts afresh in the new folder.
+    workers.get(id)?.stop();
+    workers.delete(id);
+    handlers.do({ type: 'project/save', project: { id, folder: filePaths[0], session: null } });
+    return filePaths[0];
+  },
+  /** The newest things in a project's folder. */
+  recent(id) {
+    const project = store.get().projects.find((p) => p.id === id);
+    if (!project?.folder) return [];
+    return fs.readdirSync(project.folder, { withFileTypes: true }).filter((e) => !/^[.$]|^(node_modules|System Volume Information)$/.test(e.name))
+      .flatMap((e) => { try { const file = path.join(project.folder, e.name); return [{ name: e.name, path: file, folder: e.isDirectory(), at: fs.statSync(file).mtimeMs }]; } catch { return []; } })
+      .sort((a, b) => b.at - a.at).slice(0, 12);
+  },
+  connect: ({ id, client }) => outside.connect(id, client),
+};
+ipcMain.handle('ask', async (e, what, data) => {
+  if (!panes().some((p) => p.contents === e.sender) || !Object.hasOwn(questions, what)) return { error: 'Not allowed' };
+  try { return { value: await questions[what](data) }; } catch (err) { return { error: err.message }; }
+});
+
 ipcMain.on('ui', (e, channel, data) => {
   if (!panes().some((p) => p.contents === e.sender)) return;
   if (Object.hasOwn(handlers, channel)) handlers[channel](data);
@@ -386,16 +579,26 @@ ipcMain.on('ui', (e, channel, data) => {
 
 app.on('second-instance', () => { for (const w of windows) { w.win.show(); w.win.focus(); } });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); assistant?.stop(); });
+app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); outside?.close(); claude?.stop(); for (const w of workers.values()) w.stop(); });
 
 app.whenReady().then(async () => {
   store = openStore(DATA);
+  chats = openChats(DATA);
+  secrets = openSecrets(DATA);
+  claude = openAssistant(DATA);
+  outside = openOutside({ secrets, state: () => store.get(), change: (action) => { store.set(reduce(store.get(), action)); pushState(); },
+    onStatus: (status) => setLive({ outside: status }), open: (url) => shell.openExternal(url) });
+  live.outside = outside.status();
   closeBridge = openBridge(DATA, answerAI);
-  assistant = openAssistant(DATA);
   const allowed = ['src', 'node_modules'].map((d) => path.join(ROOT, d) + path.sep);
   protocol.handle('app', async (req) => {
     const { pathname } = new URL(req.url);
     if (req.url.startsWith(WIDGET)) return widgetPage(store.get().coded.find((c) => c.id === pathname.split('/')[2]));
+    const kept = pathname.match(/^\/kept\/([^/]+)$/);
+    if (kept) {
+      const picture = path.join(DATA, 'files', path.basename(decodeURIComponent(kept[1])));
+      return fs.existsSync(picture) ? net.fetch(pathToFileURL(picture).toString()) : new Response('Not found', { status: 404 });
+    }
     const file = path.normalize(path.join(ROOT, decodeURIComponent(pathname)));
     if (!allowed.some((a) => file.startsWith(a)) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString());
@@ -417,6 +620,6 @@ app.whenReady().then(async () => {
   // For development: drives the app from a script, for example to take screenshots.
   if (process.env.DAYFLOCK_SCRIPT) {
     const { run } = await import(pathToFileURL(path.resolve(process.env.DAYFLOCK_SCRIPT)).toString());
-    await run({ app, panes, handlers, store, live, broadcast, windows: () => windows, layout });
+    await run({ app, panes, handlers, questions, store, chats, doing, live, broadcast, windows: () => windows, layout });
   }
 });

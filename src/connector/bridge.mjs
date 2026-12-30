@@ -55,7 +55,7 @@ export function askApp(dir, request, wait = 30000) {
   try { at = JSON.parse(fs.readFileSync(path.join(dir, 'bridge.json'), 'utf8')); } catch { return Promise.resolve(null); }
   return new Promise((resolve, reject) => {
     const socket = net.connect(at.address);
-    const timer = setTimeout(() => { socket.destroy(); reject(new Error('Dayflock is open but did not answer.')); }, wait);
+    const timer = wait ? setTimeout(() => { socket.destroy(); reject(new Error('Dayflock is open but did not answer.')); }, wait) : null;
     let open = false;
     let done = false;
     const finish = (fn, value) => { if (done) return; done = true; clearTimeout(timer); fn(value); };

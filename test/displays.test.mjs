@@ -30,3 +30,9 @@ test('panes fill a window of any size', () => {
     assert.equal(total, w * h);
   }
 });
+
+test('everything can be kept on one monitor', () => {
+  assert.deepEqual(planWindows([strip, tall, wide], { primaryId: 1, screens: 'tall' }).map((w) => [w.display.id, w.panes.length]), [[2, 2]]);
+  assert.deepEqual(planWindows([strip, tall, wide], { primaryId: 1, screens: 'wide' }).map((w) => [w.display.id, w.panes.length]), [[1, 2]]);
+  assert.equal(planWindows([wide], { primaryId: 1, screens: 'tall' }).length, 1);
+});
