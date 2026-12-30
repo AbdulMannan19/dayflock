@@ -37,7 +37,8 @@ function Approval({ item }) {
     <p class="approval-title">${item.title}</p>${item.why && html`<p>${item.why}</p>`}
     <pre>${item.detail}</pre>
     <div class="approval-end"><button class="solid" onClick=${() => answer({ ok: true })}>Allow</button>
-      ${item.edits && html`<button class="chip" onClick=${() => answer({ ok: true, always: true })}>Allow all edits here today</button>`}
+      <button class="chip" title="Commands, edits and everything else in this project, until Dayflock closes" onClick=${() => answer({ ok: true, everything: true })}>Allow all</button>
+      ${item.edits && html`<button class="plain" onClick=${() => answer({ ok: true, always: true })}>Allow all edits only</button>`}
       <button class="plain" onClick=${() => answer({ ok: false })}>No</button></div></div>`;
 }
 

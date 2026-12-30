@@ -392,6 +392,7 @@ async function talkOnToday(text) {
 
 const EDITS = ['Edit', 'Write', 'NotebookEdit'];
 const editsOk = new Set(); // projects whose files may be edited without asking, until Dayflock closes
+const allOk = new Set(); // projects where the person pressed Allow all: nothing is asked, until Dayflock closes
 const asks = new Map();
 let approvalId = 0;
 
@@ -405,7 +406,7 @@ async function approve(thread, { tool_name: tool, input }) {
   // Hidden folders such as .git and .claude hold settings that can run things, so those always ask.
   const inFolder = Boolean(inside) && !path.isAbsolute(inside) && !inside.split(path.sep).some((part) => part.startsWith('.'));
   const edits = EDITS.includes(tool) && inFolder;
-  if (edits && editsOk.has(thread)) return { text: JSON.stringify({ behavior: 'allow', updatedInput: input }) };
+  if ((edits && editsOk.has(thread)) || (allOk.has(thread) && tool !== 'AskUserQuestion')) return { text: JSON.stringify({ behavior: 'allow', updatedInput: input }) };
   const id = ++approvalId;
   const ask = tool === 'AskUserQuestion' ? { id, questions: input.questions }
     : { id, title: { Bash: 'Run this command?', PowerShell: 'Run this command?', Write: 'Write this file?', Edit: 'Change this file?', WebFetch: 'Open this page?', WebSearch: 'Search the web?', Read: 'Read this file?' }[tool] ?? `Use ${tool.replace(/^mcp__/, '').replaceAll('__', ': ').replaceAll('_', ' ')}?`,
@@ -420,6 +421,7 @@ async function approve(thread, { tool_name: tool, input }) {
   if (answer.answers) return { text: JSON.stringify({ behavior: 'allow', updatedInput: { ...input, answers: answer.answers } }) };
   if (!answer.ok) return no(answer.why ?? 'The person said no.');
   if (answer.always && edits) editsOk.add(thread);
+  if (answer.everything) allOk.add(thread);
   return { text: JSON.stringify({ behavior: 'allow', updatedInput: input }) };
 }
 
@@ -469,6 +471,7 @@ const handlers = {
   forget(thread) {
     handlers.stop(thread);
     editsOk.delete(thread);
+    allOk.delete(thread);
     if (store.get().projects.some((p) => p.id === thread)) { store.set(reduce(store.get(), { type: 'project/save', project: { id: thread, session: null } })); pushState(); }
     chats.clear(thread);
     setDoing(thread, null);
