@@ -19,7 +19,7 @@ export const emptyState = () => ({
   version: 1,
   example: false,
   // ai: who you talk to. claude (your Claude Code) or off (built-in rules).
-  settings: { sky: 'fjord', sound: true, third: false, screens: 'auto', ai: 'off' },
+  settings: { sky: 'fjord', sound: true, third: false, screens: 'auto', ai: 'off', model: 'opus' },
   targets: { water: 8, sleep: 8, pages: 20, steps: 8000 },
   supplements: ['Vitamin D', 'Magnesium', 'Omega 3'],
   items: [],

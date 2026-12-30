@@ -316,13 +316,15 @@ function sortIt(text) {
 
 /** Claude, or null when Dayflock sorts things by its own rules. */
 const brain = () => (store.get().settings.ai === 'claude' ? claude : null);
+/** The Claude model chosen in Settings. */
+const modelNow = () => store.get().settings.model ?? 'opus';
 
 function workerFor(id) {
   if (!workers.has(id)) {
     const project = () => store.get().projects.find((p) => p.id === id);
     workers.set(id, openWorker(DATA, project, (session) => {
       if (project() && project().session !== session) { store.set(reduce(store.get(), { type: 'project/save', project: { id, session } })); pushState(); }
-    }));
+    }, {}, modelNow));
   }
   return workers.get(id);
 }
@@ -452,6 +454,7 @@ const handlers = {
     outside.changed();
     if (action.type !== 'settings') return;
     if ('third' in action.change || 'screens' in action.change) layout();
+    if ('model' in action.change) { claude?.rest(); for (const w of workers.values()) w.rest(); }
     if ('ai' in action.change) { if (action.change.ai === 'claude') claude.warm(); else claude.stop(); }
   },
   /** Words by voice or keyboard. They go to whatever is open: a project, the chat, or the planner. */
@@ -601,7 +604,7 @@ app.whenReady().then(async () => {
   store = openStore(DATA);
   chats = openChats(DATA);
   secrets = openSecrets(DATA);
-  claude = openAssistant(DATA);
+  claude = openAssistant(DATA, {}, modelNow);
   outside = openOutside({ secrets, state: () => store.get(), change: (action) => { store.set(reduce(store.get(), action)); pushState(); },
     onStatus: (status) => setLive({ outside: status }), open: (url) => shell.openExternal(url) });
   live.outside = outside.status();

@@ -49,3 +49,17 @@ test('files Claude made or changed are reported, but not refused edits or files 
   assert.deepEqual(files, [path.join(home, 'claude', 'notes.md')]);
   claude.stop();
 });
+
+const SAYS_MODEL = `import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).on('line', () => console.log(JSON.stringify({ type: 'result', result: process.argv[process.argv.indexOf('--model') + 1] })));`;
+
+test('the model chosen in Settings is the one Claude starts with, and anything unknown falls back to Opus', async () => {
+  const home = dir();
+  let model = 'haiku';
+  const claude = openAssistant(home, pretend(home, SAYS_MODEL), () => model);
+  assert.equal(await claude.ask('hi'), 'haiku');
+  model = 'gpt';
+  claude.rest();
+  assert.equal(await claude.ask('hi'), 'opus');
+  claude.stop();
+});

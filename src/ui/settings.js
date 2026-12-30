@@ -44,6 +44,8 @@ function Source({ ctx, id }) {
       <button class="solid" disabled=${!client.id.trim()}>Sign in</button></form>`}</div>`;
 }
 
+const MODELS = [['opus', 'Opus', 'The strongest. Best at understanding you and at real work in projects.'], ['sonnet', 'Sonnet', 'Quicker, still good.'], ['haiku', 'Haiku', 'Quickest, for simple things.']];
+
 export function Settings({ ctx, close }) {
   const { settings } = ctx.state;
   const dual = settings.screens === 'auto';
@@ -54,6 +56,7 @@ export function Settings({ ctx, close }) {
       <section><h2>Monitors</h2>
         <button class="switch-row" role="switch" aria-checked=${dual} onClick=${() => ctx.act({ type: 'settings', change: { screens: dual ? 'tall' : 'auto' } })}>
           <span><b>Use both monitors</b><span>${dual ? 'The planner on the wide one, your calendar on the vertical one.' : 'Everything on the vertical monitor. The wide one is free.'}</span></span><i class="switch"></i></button></section>
+      <section><h2>Claude model</h2><div class="choices">${MODELS.map(([id, name, about]) => html`<button aria-pressed=${(settings.model ?? 'opus') === id} onClick=${() => ctx.act({ type: 'settings', change: { model: id } })}><b>${name}</b><span>${about}</span></button>`)}</div></section>
       <section><h2>Connectors</h2><${Source} ctx=${ctx} id="google" /><${Source} ctx=${ctx} id="todo" /></section></div>
   </div></div>`;
 }

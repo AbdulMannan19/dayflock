@@ -164,7 +164,6 @@ export function Instruments({ ctx }) {
   };
   return html`<div class="deck" key=${at} style=${`grid-template-columns:${columnsOf(page)}`} onWheel=${turn}>
       ${page.map((card) => html`<${Slot} key=${card.kind === 'coded' ? `${card.id}.${card.version}` : card.id} ctx=${ctx} card=${card} builtin=${builtin} />`)}
-      ${!page.length && html`<p class="hint deck-empty">No cards here. Ask your AI to add some.</p>`}
     </div>
     ${pages.length > 1 && html`<nav class="deck-pages" aria-label="More cards">${pages.map((cards, i) => html`<button key=${i} aria-current=${i === at ? 'page' : undefined} aria-label=${cards.map((c) => c.name).join(', ')} onClick=${() => ctx.turnDeck(i)}></button>`)}</nav>`}`;
 }

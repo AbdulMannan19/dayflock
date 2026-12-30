@@ -131,6 +131,8 @@ function openClaude({ cwd, flags, patience, onSession = () => {}, command = proc
     warm: start,
     /** Stops what is being answered, and closes the program. */
     stop() { close(); turn?.fail(new Stopped('Stopped')); },
+    /** Closes the program if nothing is being answered, so the next words start it with new settings. */
+    rest() { if (!waiting) close(); },
     /** True while something is being answered or waits its turn. */
     busy: () => waiting > 0,
     /** Gives Claude's answer. Things said while it is busy wait their turn. onFile hears each file it made or changed. */
@@ -153,16 +155,20 @@ function connector(dir, name, inside) {
 }
 
 /** The planner's voice. It is given Dayflock's tools and nothing else: no files, no commands, no web. */
-export const openAssistant = (dir, swap = {}) => openClaude({
+/** The models a person can choose in Settings. */
+export const MODELS = ['opus', 'sonnet', 'haiku'];
+const pick = (model) => (MODELS.includes(model?.()) ? model() : 'opus');
+
+export const openAssistant = (dir, swap = {}, model) => openClaude({
   cwd: path.join(dir, 'claude'), patience: 180 * 1000, ...swap,
-  flags: () => ['--model', 'opus', '--effort', 'low', '--tools', '', '--strict-mcp-config', '--mcp-config', connector(dir, 'connector', 'planner'), '--allowedTools', 'mcp__dayflock',
+  flags: () => ['--model', pick(model), '--effort', 'low', '--tools', '', '--strict-mcp-config', '--mcp-config', connector(dir, 'connector', 'planner'), '--allowedTools', 'mcp__dayflock',
     '--setting-sources', '', '--no-session-persistence', '--append-system-prompt-file', path.join(ROOT, 'src/main/assistant.md')],
 });
 
 export const homeOf = (dir, project) => project.folder ?? path.join(dir, 'work', project.id);
 
 /** Claude Code working in one project's folder, with the person's own Claude settings. project() gives the newest version. */
-export function openWorker(dir, project, onSession, swap = {}) {
+export function openWorker(dir, project, onSession, swap = {}, model) {
   const { id } = project();
   return openClaude({
     cwd: homeOf(dir, project()), patience: 0, onSession, ...swap,
@@ -186,7 +192,7 @@ ${files.map((f) => `- ${f.path}`).join('\n') || '(none)'}
 `);
       const kept = path.join(dir, 'files');
       fs.mkdirSync(kept, { recursive: true });
-      return ['--model', 'opus', '--permission-mode', 'default', '--permission-prompt-tool', 'mcp__dayflock__approve', '--mcp-config', config, '--allowedTools', 'mcp__dayflock', '--add-dir', kept,
+      return ['--model', pick(model), '--permission-mode', 'default', '--permission-prompt-tool', 'mcp__dayflock__approve', '--mcp-config', config, '--allowedTools', 'mcp__dayflock', '--add-dir', kept,
         '--append-system-prompt-file', brief, ...(/^[0-9a-f-]{36}$/.test(session ?? '') ? ['--resume', session] : [])];
     },
   });
