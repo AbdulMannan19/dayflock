@@ -122,7 +122,7 @@ To use your own, replace a photo in [src/wallpapers](src/wallpapers) and set its
 
 ## Your data
 
-Everything stays on your computer, in the `data` folder next to the code. Your voice is turned into words on your own machine by [Whisper](https://github.com/openai/whisper), and no audio is sent anywhere. The only download is the speech model, from Hugging Face. Sign-ins are locked with your computer's own key store.
+Everything stays on your computer, in the `data` folder next to the code. Your voice is turned into words on your own machine by [Whisper](https://github.com/openai/whisper), and no audio is sent anywhere. The only download is the speech model, from Hugging Face: Whisper large-v3 turbo (about 1.5 GB, once) on computers with a graphics card, or the small English Whisper otherwise. Sign-ins are locked with your computer's own key store.
 
 If you connect an AI, whatever it reads from your planner goes to the company that runs that AI, like anything else you tell it. If you connect Google Calendar or Microsoft To Do, Dayflock talks to them directly from your computer. Until you connect something, it sends nothing.
 
