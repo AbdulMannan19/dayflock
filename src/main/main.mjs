@@ -347,13 +347,15 @@ async function talk(thread, text, files = []) {
   chats.add(thread, { who: 'you', text, files: files.map(({ id, name, kind }) => ({ id, name, kind })) });
   setDoing(thread, { step: 'Thinking' });
   let end;
+  const made = new Set(); // files Claude made or changed while answering, listed under its answer
   try {
-    end = { who: 'ai', text: await ai.ask(text, (step) => setDoing(thread, { step }), files) };
+    end = { who: 'ai', text: await ai.ask(text, (step) => setDoing(thread, { step }), files, (file) => made.add(file)) };
   } catch (err) {
     end = err instanceof Stopped ? { who: 'ai', text: 'Stopped.', bad: true }
       : { who: 'ai', bad: true, text: err instanceof NoClaude ? 'Claude Code isn’t installed on this computer. Install it and sign in, then try again.' : `That didn’t work: ${err.message}` };
   }
   if (thread !== 'main' && !store.get().projects.some((p) => p.id === thread)) return;
+  if (made.size) end.made = [...made].map((file) => ({ path: file, name: path.basename(file) }));
   chats.add(thread, end);
   setDoing(thread, ai.busy() ? { step: 'Thinking' } : null);
   news(thread, `${nameOfThread(thread)}: ${end.bad ? 'something needs a look' : 'there’s an answer'}`);
@@ -422,6 +424,8 @@ async function approve(thread, { tool_name: tool, input }) {
 }
 
 const OUTSIDE = { google: 'Google Calendar', todo: 'Microsoft To Do' };
+/** Files that would run as a program when opened. Dayflock shows these in their folder rather than opening them. */
+const RUNS = /\.(exe|com|bat|cmd|ps1|psm1|psd1|vbs|vbe|js|jse|mjs|cjs|wsf|wsh|msi|msp|msc|lnk|url|scr|hta|reg|cpl|jar|py|pyw|sh|appref-ms|application|gadget|inf|pif|scf|ws|xll)$/i;
 
 const handlers = {
   do(action) {
@@ -471,6 +475,15 @@ const handlers = {
   },
   project(id) { setLive({ project: id }); seen(); },
   reveal(file) { if (fs.existsSync(file)) shell.showItemInFolder(path.resolve(file)); else broadcast('toast', { text: 'That file isn’t there any more' }); },
+  /** Opens a file Claude made or changed, in the program that usually opens it. Only files listed in a chat, and
+   *  anything that would run as a program is shown in its folder instead of opened. */
+  open(file) {
+    const listed = Object.values(chats.all()).some((list) => list.some((m) => m.made?.some((f) => f.path === file)));
+    if (!listed) return;
+    if (!fs.existsSync(file)) { broadcast('toast', { text: 'That file isn’t there any more' }); return; }
+    if (RUNS.test(file)) { shell.showItemInFolder(path.resolve(file)); return; }
+    shell.openPath(path.resolve(file)).then((why) => why && broadcast('toast', { text: `Couldn’t open it: ${why}` }));
+  },
   link(url) { if (/^https:\/\/([a-z0-9-]+\.)*(google\.com|microsoft\.com|live\.com|azure\.com|office\.com)\//.test(url)) shell.openExternal(url); },
   disconnect(id) { outside.disconnect(id); },
   sync(id) { outside.sync(id); },

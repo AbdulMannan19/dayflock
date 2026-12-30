@@ -34,3 +34,18 @@ test('a crash is reported, says if something was already changed, and the next w
 test('no Claude Code on the computer is told apart from other trouble', async () => {
   await assert.rejects(openAssistant(dir(), { command: 'no-such-claude' }).ask('hi'), NoClaude);
 });
+
+const WRITES = `import readline from 'node:readline'; const out = (o) => console.log(JSON.stringify(o));
+readline.createInterface({ input: process.stdin }).on('line', () => {
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Write', input: { file_path: 'notes.md' } }, { type: 'tool_use', id: 'b', name: 'Edit', input: { file_path: 'refused.md' } }, { type: 'tool_use', id: 'c', name: 'Read', input: { file_path: 'read.md' } }] } });
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a' }, { type: 'tool_result', tool_use_id: 'b', is_error: true }, { type: 'tool_result', tool_use_id: 'c' }] } });
+  out({ type: 'result', result: 'done' }); });`;
+
+test('files Claude made or changed are reported, but not refused edits or files it only read', async () => {
+  const home = dir();
+  const claude = openAssistant(home, pretend(home, WRITES));
+  const files = [];
+  assert.equal(await claude.ask('write it', () => {}, [], (f) => files.push(f)), 'done');
+  assert.deepEqual(files, [path.join(home, 'claude', 'notes.md')]);
+  claude.stop();
+});

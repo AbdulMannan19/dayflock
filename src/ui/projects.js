@@ -93,17 +93,23 @@ function One({ ctx, project }) {
   </div>`;
 }
 
-/** The projects as a card for the Today page. */
-export function HubCard({ ctx }) {
+// Where each bubble rests on the main screen, in rem from the top left. They sit left of the orb and above the cards.
+const SPOTS = [[6, 5], [30, 2], [50, 10], [13, 23], [37, 24], [56, 29]];
+
+/** The projects as round glass bubbles drifting on the Today page. Tap one to open it. */
+export function ProjectBubbles({ ctx }) {
   const { projects } = ctx.state;
   const go = (id) => { open(id); send('view', 'projects'); };
-  return html`<section class="card hub" data-glass="pane"><header><h2>Projects</h2><button class="tab" onClick=${() => go(null)}>${projects.length ? 'See all' : 'Add one'}</button></header>
-    <ul class="project-plans">${projects.map((p) => {
-    const left = p.tasks.filter((t) => !t.done);
+  return html`<div class="bubbles">${projects.map((p, i) => {
+    const left = p.tasks.filter((t) => !t.done).length;
     const now = ctx.doing[p.id];
     const fresh = now?.asks?.length ? 'Needs your OK' : now ? 'Working' : ctx.live.news.includes(p.id) ? 'New answer' : null;
-    return html`<li key=${p.id}><button onClick=${() => go(p.id)}><b>${p.name}</b><span>${left[0]?.text ?? ''}</span><em class=${fresh ? 'is-new' : ''}>${fresh ?? (left.length ? `${left.length} to do` : '')}</em></button></li>`;
-  })}</ul></section>`;
+    const [x, y] = SPOTS[i % SPOTS.length];
+    const ring = Math.floor(i / SPOTS.length) * 4;
+    return html`<button key=${p.id} class=${`bubble ${fresh ? 'is-new' : ''}`} data-glass="thin" onClick=${() => go(p.id)} aria-label=${`Open ${p.name}${fresh ? `, ${fresh.toLowerCase()}` : ''}`}
+        style=${`left:${x + ring}rem;top:${y + ring}rem;--drift:${17 + (i * 5) % 9}s;--delay:${-i * 3.7}s;--dx:${i % 2 ? -1 : 1}`}>
+        <b>${p.name}</b><span>${fresh ?? (left ? `${left} to do` : '')}</span></button>`;
+  })}</div>`;
 }
 
 export function Projects({ ctx }) {

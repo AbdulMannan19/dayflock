@@ -13,6 +13,7 @@ export const STEPS = { get_planner: 'Looking at your planner', add_plans: 'Addin
   widget_guide: 'Designing a card', save_widget: 'Building a card', see_screen: 'Checking how it looks', arrange_widgets: 'Arranging your cards', save_goal: 'Adding a goal', add_note: 'Writing it down', remove: 'Clearing it', finish_plan: 'Ticking it off', undo: 'Taking it back',
   save_project: 'Updating the project', work_on_project: 'Starting work on the project' };
 export const READS = ['get_planner', 'see_screen', 'widget_guide', 'get_widget'];
+const WRITES = ['Write', 'Edit', 'NotebookEdit'];
 
 /** What Claude is doing right now, in a few words. */
 function stepFor(name, input = {}) {
@@ -100,6 +101,14 @@ function openClaude({ cwd, flags, patience, onSession = () => {}, command = proc
         if (!READS.includes(part.name.replace('mcp__dayflock__', ''))) turn.acted = true;
         const step = stepFor(part.name, part.input);
         if (step) turn.onStep(step);
+        const file = part.input?.file_path ?? part.input?.notebook_path;
+        if (WRITES.includes(part.name) && typeof file === 'string') turn.writing.set(part.id, path.resolve(cwd, file));
+      }
+    } else if (message.type === 'user') {
+      // A file counts as made or changed only once the tool says it worked, so a refused edit is not listed.
+      for (const part of Array.isArray(message.message?.content) ? message.message.content : []) {
+        const file = part.type === 'tool_result' && turn.writing.get(part.tool_use_id);
+        if (file && !part.is_error) turn.onFile(file);
       }
     } else if (message.type === 'result') {
       const text = String(message.result ?? '').trim();
@@ -108,11 +117,11 @@ function openClaude({ cwd, flags, patience, onSession = () => {}, command = proc
     }
   }
 
-  const say = (content, onStep) => new Promise((resolve, reject) => {
+  const say = (content, onStep, onFile) => new Promise((resolve, reject) => {
     clearTimeout(rest);
     const timer = patience ? setTimeout(() => { close(); mine.fail(new Error('Claude took too long')); }, patience) : null;
     const done = (fn) => (value) => { clearTimeout(timer); turn = null; clearTimeout(rest); rest = setTimeout(close, REST).unref(); fn(value); };
-    const mine = { acted: false, onStep, finish: done(resolve), fail: done((err) => reject(Object.assign(err, { acted: mine.acted }))) };
+    const mine = { acted: false, onStep, onFile, writing: new Map(), finish: done(resolve), fail: done((err) => reject(Object.assign(err, { acted: mine.acted }))) };
     turn = mine;
     start();
     child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
@@ -124,10 +133,10 @@ function openClaude({ cwd, flags, patience, onSession = () => {}, command = proc
     stop() { close(); turn?.fail(new Stopped('Stopped')); },
     /** True while something is being answered or waits its turn. */
     busy: () => waiting > 0,
-    /** Gives Claude's answer. Things said while it is busy wait their turn. */
-    ask(text, onStep = () => {}, files = []) {
+    /** Gives Claude's answer. Things said while it is busy wait their turn. onFile hears each file it made or changed. */
+    ask(text, onStep = () => {}, files = [], onFile = () => {}) {
       waiting++;
-      const answer = queue.then(async () => say(files.length ? (await import('./files.mjs')).forClaude(text, files) : text, onStep)).finally(() => { waiting--; });
+      const answer = queue.then(async () => say(files.length ? (await import('./files.mjs')).forClaude(text, files) : text, onStep, onFile)).finally(() => { waiting--; });
       queue = answer.catch(() => {});
       return answer;
     },
@@ -146,7 +155,7 @@ function connector(dir, name, inside) {
 /** The planner's voice. It is given Dayflock's tools and nothing else: no files, no commands, no web. */
 export const openAssistant = (dir, swap = {}) => openClaude({
   cwd: path.join(dir, 'claude'), patience: 180 * 1000, ...swap,
-  flags: () => ['--model', 'sonnet', '--effort', 'low', '--tools', '', '--strict-mcp-config', '--mcp-config', connector(dir, 'connector', 'planner'), '--allowedTools', 'mcp__dayflock',
+  flags: () => ['--model', 'opus', '--effort', 'low', '--tools', '', '--strict-mcp-config', '--mcp-config', connector(dir, 'connector', 'planner'), '--allowedTools', 'mcp__dayflock',
     '--setting-sources', '', '--no-session-persistence', '--append-system-prompt-file', path.join(ROOT, 'src/main/assistant.md')],
 });
 
@@ -177,7 +186,7 @@ ${files.map((f) => `- ${f.path}`).join('\n') || '(none)'}
 `);
       const kept = path.join(dir, 'files');
       fs.mkdirSync(kept, { recursive: true });
-      return ['--permission-mode', 'default', '--permission-prompt-tool', 'mcp__dayflock__approve', '--mcp-config', config, '--allowedTools', 'mcp__dayflock', '--add-dir', kept,
+      return ['--model', 'opus', '--permission-mode', 'default', '--permission-prompt-tool', 'mcp__dayflock__approve', '--mcp-config', config, '--allowedTools', 'mcp__dayflock', '--add-dir', kept,
         '--append-system-prompt-file', brief, ...(/^[0-9a-f-]{36}$/.test(session ?? '') ? ['--resume', session] : [])];
     },
   });

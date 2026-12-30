@@ -8,7 +8,6 @@ export const BUILTIN = [
   { id: 'supplements', name: 'Supplements', size: 'medium' },
   { id: 'pages', name: 'Reading', unit: 'pages', keeps: 'total', size: 'medium' },
   { id: 'steps', name: 'Steps', unit: 'steps', keeps: 'total', size: 'large' },
-  { id: 'hub', name: 'Projects', size: 'wide' },
 ];
 /** The cards a new planner starts with. */
 export const DECK = ['water', 'sleep', 'supplements', 'pages', 'steps'];

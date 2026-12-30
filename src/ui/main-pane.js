@@ -1,20 +1,13 @@
 // The wide screen: sky, sun and the ground with your instruments.
-import { html, useEffect, useRef, useState, Icon, COLOURS } from './ui.js';
+import { html, useState, Icon, COLOURS } from './ui.js';
 import { Instruments } from './instruments.js';
 import { Notes, Week, Year, planYear } from './views.js';
 import { ChatPage } from './chat.js';
-import { Projects } from './projects.js';
+import { Projects, ProjectBubbles } from './projects.js';
 import { Settings } from './settings.js';
 import { isDone, itemsOn } from '../shared/state.mjs';
-import { DAY_NAMES, MONTH_NAMES, addDays, niceTime, toMinutes } from '../shared/dates.mjs';
+import { addDays, niceTime, toMinutes } from '../shared/dates.mjs';
 import * as sound from './sound.js';
-
-const TRY = [
-  'Dentist Tuesday at 4pm',
-  'I drank two glasses of water',
-];
-export const LONG_TRY = 'Okay so tomorrow I have the dentist at 4pm and dinner with Sam at 8. Remind me to film the new reel today at 5. '
-  + 'Gym every Friday at 6pm. I drank two glasses of water and I slept seven and a half hours. This year I want to run a marathon. Buy milk and eggs.';
 
 function Transcript({ ctx }) {
   const { dump, words, live } = ctx;
@@ -49,10 +42,6 @@ const answerSize = (text) => {
 
 function Hero({ ctx }) {
   const { live, dump } = ctx;
-  const [text, setText] = useState('');
-  const box = useRef();
-  useEffect(() => { ctx.focusBox.current = () => box.current?.focus(); }, []);
-  const send = (e) => { e.preventDefault(); if (text.trim()) { ctx.dumpText(text.trim()); setText(''); box.current?.blur(); } };
   if (ctx.chat && !live.listening && !ctx.reading) {
     const { said, step, answer } = ctx.chat;
     return html`<div class="hero is-talk is-chat">
@@ -66,20 +55,8 @@ function Hero({ ctx }) {
       ${ctx.reading && !dump ? html`<div><p class="said" style=${sizeFor(ctx.words)}>${ctx.words}</p><p class="said-hint">${ctx.state.settings.ai === 'claude' ? 'Passing it to Claude' : 'Sorting it out'}</p></div>` : html`<${Transcript} ctx=${ctx} />`}
     </div>`;
   }
-  return html`
-    <div class="hero">
-      <p class="date">${DAY_NAMES[ctx.now.getDay()]} ${ctx.now.getDate()} ${MONTH_NAMES[ctx.now.getMonth()]}</p>
-      <h1>Say it all<br/>out loud</h1>
-      <p class="lead">${ctx.state.settings.ai === 'claude' ? 'Press space and talk to Claude.' : 'Press space and talk. Each thought flies to its place.'}</p>
-      <form class="type" data-glass="thin" onSubmit=${send}>
-        <input ref=${box} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Or type it here" aria-label="Type your plans" />
-        <button aria-label="Add"><${Icon} name="plus" /></button>
-      </form>
-      <div class="tries">
-        ${TRY.map((t) => html`<button key=${t} onClick=${() => ctx.perform(t)}>${t}</button>`)}
-        <button onClick=${() => ctx.perform(LONG_TRY)}>A whole ramble</button>
-      </div>
-    </div>`;
+  // Nothing on show while idle: the orb is the way in, and the day is on the vertical monitor.
+  return null;
 }
 
 const until = (mins) => (mins <= 0 ? 'now' : mins < 60 ? `in ${mins} min` : `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`);
@@ -123,7 +100,8 @@ export function MainPane({ ctx }) {
     <main class=${`wide view-${view} ${live.listening ? 'is-listening' : ''}`}>
       ${view !== 'today' && !inProject && html`<button class="corner corner-back" onClick=${() => window.dayflock.send('view', 'today')} aria-label="Back to Today"><${Icon} name="back" /><span>Today</span></button>`}
       <button class="corner corner-gear" onClick=${() => setSettings(true)} aria-label="Settings" title="Settings"><${Icon} name="gear" /></button>
-      ${view === 'today' && html`<${Hero} ctx=${ctx} />
+      ${view === 'today' && html`${!(live.listening || ctx.dump || ctx.reading || ctx.chat) && html`<${ProjectBubbles} ctx=${ctx} />`}
+        <${Hero} ctx=${ctx} />
         <aside class="side"><${Next} ctx=${ctx} /><${Aims} ctx=${ctx} /></aside>
         <${Instruments} ctx=${ctx} />`}
       ${view === 'week' && html`<${Week} ctx=${ctx} />`}

@@ -133,6 +133,16 @@ textarea { font: inherit; color: inherit; border: 0; background: none; padding: 
 .is-coming { opacity: 0; }
 
 /* daily tracking */
+.bubbles { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.bubble { pointer-events: auto; position: absolute; width: 12rem; height: 12rem; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: .4rem; padding: 1.4rem; text-align: center;
+  background: color-mix(in srgb, var(--tint) 40%, transparent); backdrop-filter: blur(1.4rem) saturate(1.3); box-shadow: inset 0 0 0 .1rem rgb(255 255 255 / .22), 0 1rem 3rem rgb(0 0 0 / .18);
+  animation: drift var(--drift) ease-in-out var(--delay) infinite alternate, appear .7s both; transition: background .2s, box-shadow .2s, scale .25s; }
+.bubble:hover { scale: 1.07; background: color-mix(in srgb, var(--tint) 22%, transparent); box-shadow: inset 0 0 0 .16rem var(--accent), 0 1rem 3rem rgb(0 0 0 / .22); }
+.bubble b { font-size: 1.6rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.bubble span { font-size: 1.15rem; color: var(--soft); } .bubble.is-new span { color: var(--accent); font-weight: 600; }
+.bubble.is-new { box-shadow: inset 0 0 0 .16rem var(--accent), 0 1rem 3rem rgb(0 0 0 / .18); }
+@keyframes drift { 0% { translate: 0 0; } 33% { translate: calc(var(--dx) * 2.4rem) -1.6rem; } 66% { translate: calc(var(--dx) * -1.2rem) 1.8rem; } 100% { translate: calc(var(--dx) * 1.8rem) .6rem; } }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: appear .7s both; } }
 .deck { position: absolute; inset: auto 2.8rem 2.8rem; height: 27.4rem; display: grid; gap: 1.2rem; z-index: 3; }
 .tool-art { display: block; min-height: 0; }
 .tank { position: absolute; inset: 0; border-radius: var(--round); overflow: hidden; }
@@ -323,6 +333,11 @@ button:disabled { opacity: .4; pointer-events: none; }
 .add-line { display: flex; margin-top: 1rem; border-radius: 3rem; background: var(--fill); padding: .35rem; } .add-line input { flex: 1; min-width: 0; padding: .55rem 1.2rem; font-size: 1.45rem; outline: none; user-select: text; } .add-line:focus-within { box-shadow: 0 0 0 .16rem var(--accent); }
 .add-line button { width: 2.9rem; height: 2.9rem; flex: none; border-radius: 50%; background: var(--white); color: var(--ink); display: grid; place-items: center; font-size: 1.2rem; } .add-line button:hover { background: var(--accent); }
 
+.made { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.2rem; } .made > p { font-size: 1.2rem; font-weight: 600; color: var(--soft); }
+.made-file { display: flex; align-items: stretch; gap: .3rem; max-width: 100%; }
+.made-file button { display: flex; align-items: center; gap: .7rem; padding: .7rem 1.1rem; border-radius: 1rem; background: var(--fill); font-size: 1.4rem; min-width: 0; transition: background .2s; }
+.made-file button:first-child { flex: 1; } .made-file b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .made-file em { margin-left: auto; font-style: normal; font-size: 1.2rem; color: var(--accent); font-weight: 600; }
+.made-file button:hover { background: rgb(255 255 255 / .2); } .made-where { flex: none; }
 .chat-page { grid-template-columns: minmax(0, 82rem); justify-content: center; }
 .chat.is-over { outline: .2rem dashed var(--accent); outline-offset: -.8rem; }
 .chat-roll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.6rem; padding: 1.4rem .6rem 1.4rem 0; }
@@ -355,8 +370,6 @@ button:disabled { opacity: .4; pointer-events: none; }
 .source { padding: 1.5rem 0; border-top: .08rem solid var(--hair); } .source-top { display: flex; align-items: center; gap: 1.2rem; } .source-top > div { flex: 1; min-width: 0; display: grid; gap: .3rem; font-size: 1.35rem; } .source-top b { font-size: 1.7rem; font-weight: 600; } .source-top span { color: var(--soft); } .source-top .solid { padding: .8rem 2.2rem; font-size: 1.45rem; }
 .source ol { padding-left: 2rem; font-size: 1.4rem; line-height: 1.45; margin-bottom: 1.4rem; } .source li::marker { color: var(--accent); }
 
-.hub li { padding: 0; } .hub li button { width: 100%; display: flex; align-items: baseline; gap: 1.4rem; padding: .85rem 0; text-align: left; } .hub li button:hover b { color: var(--accent); }
-.hub li b { flex: none; max-width: 50%; font-size: 1.7rem; font-weight: 500; overflow-wrap: anywhere; } .hub li button > span { flex: 1; min-width: 0; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hub .is-new { color: var(--accent); font-weight: 600; }
 
 /* ---------- tall screen ---------- */
 .day { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1.2rem; padding: 0 2rem 2rem; }

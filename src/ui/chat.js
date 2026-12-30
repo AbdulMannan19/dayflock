@@ -17,6 +17,11 @@ const Attached = ({ files, drop }) => files.length > 0 && html`<div class="attac
   ${f.kind === 'image' ? html`<img src=${`app://dayflock/kept/${encodeURIComponent(f.id)}`} alt=${f.name} />` : html`<${Icon} name="file" /><b>${f.name}</b>`}
   ${drop && html`<button onClick=${() => drop(i)} aria-label=${`Take off ${f.name}`}><${Icon} name="close" /></button>`}</span>`)}</div>`;
 
+/** The files Claude made or changed while answering. Press one to open it. */
+const Made = ({ files }) => files?.length > 0 && html`<div class="made"><p>${files.length === 1 ? 'File it worked on' : `${files.length} files it worked on`}</p>
+  ${files.map((f) => html`<span class="made-file" key=${f.path}><button title=${f.path} onClick=${() => send('open', f.path)}><${Icon} name="file" /><b>${f.name}</b><em>Open</em></button>
+    <button class="made-where" title="Show in its folder" aria-label=${`Show ${f.name} in its folder`} onClick=${() => send('reveal', f.path)}><${Icon} name="folder" /></button></span>`)}</div>`;
+
 /** Claude wants to do something on this computer. It waits until you answer. */
 function Approval({ item }) {
   const answer = (value) => send('approve', { id: item.id, ...value });
@@ -74,7 +79,7 @@ export function Chat({ ctx, thread, hint, children }) {
     <div class="chat-roll" ref=${roll} onScroll=${(e) => { const r = e.currentTarget; near.current = r.scrollHeight - r.scrollTop - r.clientHeight < 60; }} aria-live="polite">
       ${!list.length && !doing && html`<p class="hint chat-empty">${hint}</p>`}
       ${list.map((m) => html`<div key=${m.id} class=${`message is-${m.who} ${m.bad ? 'is-bad' : ''}`}>
-        <${Attached} files=${m.files ?? []} />${m.text && (m.who === 'you' ? html`<p>${m.text}</p>` : html`<${Words} text=${m.text} />`)}</div>`)}
+        <${Attached} files=${m.files ?? []} />${m.text && (m.who === 'you' ? html`<p>${m.text}</p>` : html`<${Words} text=${m.text} />`)}<${Made} files=${m.made} /></div>`)}
       ${(doing?.asks ?? []).map((item) => html`<${Approval} key=${item.id} item=${item} />`)}
       ${doing && !doing.asks?.length && html`<p class="chat-step">${doing.step}<i></i><i></i><i></i></p>`}
     </div>
