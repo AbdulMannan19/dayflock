@@ -306,7 +306,9 @@ export function startSky(canvas, read) {
       if (!r.width || r.bottom < -50 || r.top > innerHeight + 50) continue;
       let info = seen.get(el);
       if (!info) { info = { at: now }; seen.set(el, info); }
-      if (info.w !== r.width || info.u !== u) { info.w = r.width; info.u = u; info.radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; }
+      if (info.w !== r.width || info.u !== u) { info.w = r.width; info.u = u; const corner = getComputedStyle(el).borderTopLeftRadius;
+        // A round element says 50%, which is half its size, not 50 pixels.
+        info.radius = corner.endsWith('%') ? (Math.min(r.width, r.height) * parseFloat(corner)) / 100 : parseFloat(corner) || 0; }
       const t = still.matches ? 1 : ease((now - info.at) / 620);
       const s = (1 - t) * u * 1.4;
       put(r.x + s, r.y + s, r.width - s * 2, r.height - s * 2, info.radius, t, 0, el.dataset.glass === 'thin' ? 0.3 : 0.44);
