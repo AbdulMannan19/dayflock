@@ -203,10 +203,12 @@ function clearDump() {
 ctx.clearDump = clearDump;
 
 let toastTimer;
-function say(text, undo = false, ms = 6000) {
-  ctx.toast = { text, undo };
+/** A short message at the top. One about a chat opens that chat when pressed. */
+function say(text, undo = false, ms = 6000, thread = null) {
+  ctx.toast = { text, undo, thread };
   clearTimeout(toastTimer);
   toastTimer = later(() => { ctx.toast = null; }, ms);
+  ctx.closeToast = () => { clearTimeout(toastTimer); ctx.toast = null; draw(); };
   draw();
 }
 
@@ -272,7 +274,7 @@ const on = {
     const seg = new Map((ctx.dump?.arrivals ?? []).map((a) => [a.id, a.seg]));
     flights.add(list.map((f) => ({ ...f, seg: seg.get(f.id), from: f.from ?? { x: s.x, y: s.y } })));
   },
-  toast({ text, undo }) { if (role === 'main') say(text, undo); },
+  toast({ text, undo, thread }) { if (role === 'main') say(text, undo, thread ? 12000 : 6000, thread ?? null); },
   drag(d) {
     const o = window.paneOrigin();
     const x = d.x - o.x;

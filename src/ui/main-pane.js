@@ -97,6 +97,8 @@ export function MainPane({ ctx }) {
       ${view === 'chat' && html`<${ChatPage} ctx=${ctx} />`}
       <button class="orb" onClick=${ctx.talk} aria-pressed=${live.listening} aria-label=${live.listening ? 'Stop listening' : 'Start talking'}><${Icon} name=${live.listening ? 'stop' : 'mic'} /></button>
       ${settingsOpen && html`<${Settings} ctx=${ctx} close=${() => setSettings(false)} />`}
-      ${toast && html`<div class="toast" role="status"><span>${toast.text}</span>${toast.undo && html`<button onClick=${() => window.dayflock.send('undo')}>Undo</button>`}</div>`}
+      ${toast && (toast.thread
+    ? html`<button class="toast is-link" role="status" onClick=${() => { if (toast.thread === 'main') window.dayflock.send('view', 'chat'); else { window.dayflock.send('project', toast.thread); window.dayflock.send('view', 'projects'); } ctx.closeToast(); }}><span>${toast.text}</span><b>Open</b></button>`
+    : html`<div class="toast" role="status"><span>${toast.text}</span>${toast.undo && html`<button onClick=${() => window.dayflock.send('undo')}>Undo</button>`}</div>`)}
     </main>`;
 }

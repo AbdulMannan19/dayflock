@@ -337,7 +337,7 @@ const nameOfThread = (thread) => store.get().projects.find((p) => p.id === threa
 function news(thread, text) {
   if (threadOnShow() === thread) return;
   if (!live.news.includes(thread)) setLive({ news: [...live.news, thread] });
-  broadcast('toast', { text });
+  broadcast('toast', { text, thread });
 }
 
 /** Says something in a chat: "main", or a project's id. */
