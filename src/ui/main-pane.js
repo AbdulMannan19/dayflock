@@ -1,13 +1,12 @@
 // The wide screen: sky, sun and the ground with your instruments.
 import { html, useState, Icon, COLOURS } from './ui.js';
 import { Instruments } from './instruments.js';
-import { Notes, Week, Year, planYear } from './views.js';
+import { Notes, Week, Year } from './views.js';
 import { ChatPage } from './chat.js';
 import { Projects, ProjectBubbles } from './projects.js';
 import { Settings } from './settings.js';
 import { isDone, itemsOn } from '../shared/state.mjs';
 import { addDays, niceTime, toMinutes } from '../shared/dates.mjs';
-import * as sound from './sound.js';
 
 function Transcript({ ctx }) {
   const { dump, words, live } = ctx;
@@ -75,19 +74,6 @@ function Next({ ctx }) {
   </section>`;
 }
 
-function Aims({ ctx }) {
-  const { state, now } = ctx;
-  const done = state.goals.filter((g) => g.done).length;
-  const list = [...state.goals].reverse().sort((a, b) => a.done - b.done).slice(0, 3);
-  return html`<section class="card aims" data-glass="pane">
-    <header><h2>${planYear(now)}</h2>${state.goals.length > 0 && html`<span class="tab">${done} of ${state.goals.length} reached</span>`}</header>
-    <ul>${list.map((g) => html`<li key=${g.id} data-perch=${`goal:${g.id}`} class=${`${g.done ? 'is-done' : ''} ${ctx.incoming.has(g.id) ? 'is-coming' : ''}`} style=${`--c:${COLOURS[g.area]}`}>
-      <button class="tick-box" aria-pressed=${g.done} aria-label=${`Reached: ${g.title}`} onClick=${() => { sound.tap(); ctx.act({ type: 'goal/toggle', id: g.id }); }}>${g.done && html`<${Icon} name="check" />`}</button>
-      <b>${g.title}</b></li>`)}
-      ${!list.length && html`<li class="hint">Say “this year I want to…”</li>`}</ul>
-  </section>`;
-}
-
 export function MainPane({ ctx }) {
   const { live, toast } = ctx;
   const [settingsOpen, setSettings] = useState(false);
@@ -102,7 +88,7 @@ export function MainPane({ ctx }) {
       <button class="corner corner-gear" onClick=${() => setSettings(true)} aria-label="Settings" title="Settings"><${Icon} name="gear" /></button>
       ${view === 'today' && html`${!(live.listening || ctx.dump || ctx.reading || ctx.chat) && html`<${ProjectBubbles} ctx=${ctx} />`}
         <${Hero} ctx=${ctx} />
-        <aside class="side"><${Next} ctx=${ctx} /><${Aims} ctx=${ctx} /></aside>
+        <aside class="side"><${Next} ctx=${ctx} /></aside>
         <${Instruments} ctx=${ctx} />`}
       ${view === 'week' && html`<${Week} ctx=${ctx} />`}
       ${view === 'year' && html`<${Year} ctx=${ctx} />`}
