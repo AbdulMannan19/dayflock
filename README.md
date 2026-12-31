@@ -48,7 +48,7 @@ Say it all in one go if you like. Dayflock splits it up. When you finish a plan,
 
 ## Projects
 
-Each project has its own page with tasks, notes, files, plans, and a chat with Claude. Choose the project's folder and you can say "read my ideas file and write the next script". Claude does the work there and keeps the task list up to date.
+Each project has its own page with its tasks and a chat with Claude. The menu at the top of the chat picks the model, opens the project's notes and CLAUDE.md, chooses its folder and starts afresh. Choose the project's folder and you can say "read my ideas file and write the next script". Claude does the work there and keeps the task list up to date.
 
 It uses your own [Claude Code](https://claude.com/claude-code) with your own settings. Anything those settings don't already allow, such as changing a file or running a command, waits on screen until you press **Allow** or **No**.
 
@@ -72,7 +72,7 @@ It logs your numbers, changes your plans, and makes new cards while you watch. I
 
 ### Talk to Claude inside Dayflock
 
-If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the **Chat** page (press 6) and choose **Use my Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. The **Chat** page keeps the conversation and takes screenshots and files. It uses your own Claude account and receives the words you say, not the audio. Outside a project's chat it can only touch Dayflock.
+If you have [Claude Code](https://claude.com/claude-code) installed and signed in, open the **Chat** page (press 6) and choose **Use my Claude**. Now press space and talk like you would to a person: "gym at 6, no wait, make it 7, and I weigh 78 kilos". Claude does it and answers on the glass. The **Chat** page keeps the conversation. Paste text or pictures with Ctrl+V, or drop files in. It uses your own Claude account and receives the words you say, not the audio. Outside a project's chat it can only touch Dayflock.
 
 ### Connect another AI app
 

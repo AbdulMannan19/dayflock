@@ -510,6 +510,14 @@ const handlers = {
   },
   project(id) { setLive({ project: id }); seen(); },
   reveal(file) { if (fs.existsSync(file)) shell.showItemInFolder(path.resolve(file)); else broadcast('toast', { text: 'That file isn’t there any more' }); },
+  /** Opens the project's CLAUDE.md, the file Claude Code reads for that folder. */
+  brief(id) {
+    const project = store.get().projects.find((p) => p.id === id);
+    if (!project) return;
+    const file = path.join(homeOf(DATA, project), 'CLAUDE.md');
+    if (!fs.existsSync(file)) { broadcast('toast', { text: `${project.name} has no CLAUDE.md yet` }); return; }
+    shell.openPath(file).then((why) => why && broadcast('toast', { text: `Couldn’t open it: ${why}` }));
+  },
   /** Opens a file Claude made or changed, in the program that usually opens it. Only files listed in a chat, and
    *  anything that would run as a program is shown in its folder instead of opened. */
   open(file) {

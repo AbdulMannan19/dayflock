@@ -23,13 +23,13 @@ export const isFlipped = (world) => {
   return Boolean(main && day && day.x >= main.x + main.w / 2);
 };
 
-/** The glass orb you talk to: large in the open space on Today, docked top right on other pages. */
+/** The glass orb you talk to: large in the open space on Today, docked at the top centre on other pages. */
 export function orbAt(world, live, now) {
   const main = paneOf(world, 'main') ?? world[0];
   const u = unitFor('main', main.w, main.h);
   const spot = (view) => (view === 'today'
     ? { x: main.w * 0.57, y: 8 * u + (main.h - 39 * u) / 2, r: 7.6 * u }
-    : { x: main.w - 24 * u, y: 4.8 * u, r: 2.5 * u });
+    : { x: main.w / 2, y: 4.8 * u, r: 2.5 * u });
   const a = spot(live.viewFrom);
   const b = spot(live.view);
   const t = ease((now - live.viewAt) / VIEW_TIME);

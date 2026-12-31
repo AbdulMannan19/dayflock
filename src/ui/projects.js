@@ -1,29 +1,11 @@
-// The project hub: every project as a card, and inside each one its tasks, plans, notes, files and a chat.
-import { html, useEffect, useState, Icon, Ring, COLOURS } from './ui.js';
-import { Chat } from './chat.js';
-import { happensOn, isDone, newId } from '../shared/state.mjs';
-import { addDays, fromIso, niceTime, MONTH_NAMES } from '../shared/dates.mjs';
+// The project hub: every project as a card, and inside each one its tasks and a chat. Notes, folder and model live in the chat's menu.
+import { html, useState, Icon, Ring } from './ui.js';
+import { Chat, ChatMenu } from './chat.js';
+import { newId } from '../shared/state.mjs';
 import * as sound from './sound.js';
 
-const { ask, send } = window.dayflock;
+const { send } = window.dayflock;
 const open = (id) => send('project', id);
-
-/** Plans linked to a project, or that say its name, for the next month. */
-function plansOf(state, project, today) {
-  const name = project.name.toLowerCase();
-  const mine = state.items.filter((i) => i.project === project.id || (name.length > 2 && i.title.toLowerCase().includes(name)));
-  const out = [];
-  for (let k = 0; k < 31 && out.length < 12; k++) { const day = addDays(today, k); for (const i of mine) if (happensOn(i, day)) out.push({ ...i, day, off: isDone(i, day) }); }
-  return out;
-}
-const dayName = (day, today) => (day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : `${fromIso(day).getDate()} ${MONTH_NAMES[fromIso(day).getMonth()].slice(0, 3)}`);
-
-/** One line to type in. */
-function Add({ label, onAdd }) {
-  const [text, setText] = useState('');
-  const go = (e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText(''); } };
-  return html`<form class="add-line" onSubmit=${go}><input value=${text} onInput=${(e) => setText(e.target.value)} placeholder=${label} aria-label=${label} /><button aria-label="Add"><${Icon} name="plus" /></button></form>`;
-}
 
 /** The tile after the last project: a plus, which turns into a name box when pressed. */
 function NewProject({ onMake }) {
@@ -57,39 +39,16 @@ function All({ ctx }) {
 }
 
 function One({ ctx, project }) {
-  const { state, today } = ctx;
   const act = (type, more) => ctx.act({ type, id: project.id, ...more });
-  const [note, setNote] = useState(project.note);
-  const [typing, setTyping] = useState(false);
-  const [recent, setRecent] = useState([]);
-  const [sure, setSure] = useState(false);
-  const working = Boolean(ctx.doing[project.id]);
-  useEffect(() => { if (!typing) setNote(project.note); }, [project.note, typing]);
-  useEffect(() => { let on = true; ask('recent', project.id).then((list) => on && setRecent(list), () => {}); return () => { on = false; }; }, [project.id, project.folder, working]);
-  const plans = plansOf(state, project, today);
-  const pin = async (e) => { for (const f of e.target.files) act('project/file', { file: { path: window.dayflock.pathOf(f), name: f.name } }); e.target.value = ''; };
-  const pinned = new Set(project.files.map((f) => f.path));
   const tasks = [...project.tasks].sort((a, b) => a.done - b.done);
   return html`<div class="page project-page">
-    <header class="project-head"><button class="round" onClick=${() => open(null)} aria-label="All projects"><${Icon} name="back" /></button><h1>${project.name}</h1>
-      <button class="chip" title=${project.folder ?? ''} onClick=${() => ask('folder', project.id).catch((err) => ctx.say(err.message))}><${Icon} name="folder" /><span>${project.folder ? project.folder.split(/[\\/]/).filter(Boolean).at(-1) : 'Choose its folder'}</span></button>
-      ${sure ? html`<button class="chip is-sure" onClick=${() => act('project/remove')}>Yes, remove it</button><button class="plain" onClick=${() => setSure(false)}>Keep it</button>` : html`<button class="plain" onClick=${() => setSure(true)}>Remove</button>`}</header>
+    <header class="project-head"><button class="round" onClick=${() => open(null)} aria-label="All projects"><${Icon} name="back" /></button><h1>${project.name}</h1></header>
     <section class="card" data-glass="pane"><header><h2>Tasks</h2><span class="tab">${project.tasks.filter((t) => !t.done).length} open</span></header>
       <ul class="tasks">${tasks.map((t) => html`<li key=${t.id} class=${t.done ? 'is-done' : ''}><button class="tick-box" style="--c:var(--accent)" aria-pressed=${t.done} aria-label=${`Done: ${t.text}`} onClick=${() => { sound.tap(); act('project/tick', { task: t.id }); }}>${t.done && html`<${Icon} name="check" />`}</button><span>${t.text}</span>
         <button class="goal-x" onClick=${() => act('project/untask', { task: t.id })} aria-label=${`Delete ${t.text}`}><${Icon} name="close" /></button></li>`)}
-        ${!tasks.length && html`<li class="hint">Nothing to do yet.</li>`}</ul>
-      <${Add} label="Add a task" onAdd=${(text) => act('project/task', { text })} /></section>
-    <section class="card" data-glass="pane"><header><h2>Notes</h2></header>
-      <textarea class="project-note" value=${note} placeholder="Ideas, links, decisions" aria-label="Notes" onFocus=${() => setTyping(true)} onInput=${(e) => setNote(e.target.value)} onBlur=${() => { setTyping(false); if (note !== project.note) ctx.act({ type: 'project/save', project: { id: project.id, note } }); }}></textarea></section>
-    <section class="card" data-glass="pane"><header><h2>Plans</h2></header>
-      <ul class="project-plans">${plans.map((i) => html`<li key=${`${i.id}${i.day}`} class=${i.off ? 'is-done' : ''} style=${`--c:${COLOURS[i.area]}`}><i></i><span>${i.title}</span><em>${dayName(i.day, today)}${i.time ? `, ${niceTime(i.time)}` : ''}</em></li>`)}
-        ${!plans.length && html`<li class="hint">Nothing dated in the next month. Say “work on ${project.name} Friday at 10”.</li>`}</ul></section>
-    <section class="card" data-glass="pane"><header><h2>Files</h2><label class="tab is-button">Add<input type="file" multiple hidden onChange=${pin} /></label></header>
-      <ul class="project-files">${project.files.map((f) => html`<li key=${f.path}><button title=${f.path} onClick=${() => send('reveal', f.path)}><${Icon} name="file" />${f.name}</button><button class="goal-x" onClick=${() => act('project/unfile', { path: f.path })} aria-label=${`Take off ${f.name}`}><${Icon} name="close" /></button></li>`)}
-        ${recent.filter((f) => !pinned.has(f.path)).map((f) => html`<li key=${f.path} class="is-recent"><button title=${f.path} onClick=${() => send('reveal', f.path)}><${Icon} name=${f.folder ? 'folder' : 'file'} />${f.name}</button></li>`)}
-        ${!project.files.length && !recent.length && html`<li class="hint">Choose the project’s folder, or add single files.</li>`}</ul></section>
+        ${!tasks.length && html`<li class="hint">Nothing to do yet.</li>`}</ul></section>
     <${Chat} ctx=${ctx} thread=${project.id} hint="Tell Claude what to do here. It works in this project’s folder and asks you before it does anything your Claude settings don’t already allow.">
-      <header><h2>Claude</h2>${(ctx.chats[project.id] ?? []).length > 0 && html`<button class="tab" onClick=${() => send('forget', project.id)}>Start afresh</button>`}</header><//>
+      <header><${ChatMenu} ctx=${ctx} thread=${project.id} project=${project} /></header><//>
   </div>`;
 }
 

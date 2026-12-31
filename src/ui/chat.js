@@ -22,6 +22,45 @@ const Made = ({ files }) => files?.length > 0 && html`<div class="made"><p>${fil
   ${files.map((f) => html`<span class="made-file" key=${f.path}><button title=${f.path} onClick=${() => send('open', f.path)}><${Icon} name="file" /><b>${f.name}</b><em>Open</em></button>
     <button class="made-where" title="Show in its folder" aria-label=${`Show ${f.name} in its folder`} onClick=${() => send('reveal', f.path)}><${Icon} name="folder" /></button></span>`)}</div>`;
 
+const MODELS = [['opus', 'Opus', 'Strongest'], ['sonnet', 'Sonnet', 'Quicker'], ['haiku', 'Haiku', 'Quickest']];
+
+/** The button at the top of a chat: which model, a fresh start, and for a project its notes, CLAUDE.md, folder and removal. */
+export function ChatMenu({ ctx, thread, project }) {
+  const [at, setAt] = useState(null); // where the menu opens, or null when closed
+  const [sure, setSure] = useState(null); // 'forget' or 'remove' while waiting for a second press
+  const [notes, setNotes] = useState(false);
+  const model = ctx.state.settings.model ?? 'opus';
+  const close = () => { setAt(null); setSure(null); };
+  const run = (fn) => () => { fn(); close(); };
+  const twice = (what, fn) => () => (sure === what ? run(fn)() : setSure(what));
+  const name = MODELS.find((m) => m[0] === model)?.[1] ?? 'Opus';
+  return html`<button class="chat-menu-button" aria-label="Chat options" aria-expanded=${Boolean(at)} onClick=${(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 6 }); }}>
+      <${Icon} name="menu" /><span>${name}</span></button>
+    ${at && html`<div class="veil is-clear chat-menu-veil" style=${`padding:${at.y}px 0 0 ${at.x}px`} onPointerDown=${(e) => e.target === e.currentTarget && close()}>
+      <div class="sheet menu chat-menu" role="menu">
+        <p class="menu-label">Model</p>
+        <div class="menu-models">${MODELS.map(([id, label, about]) => html`<button role="menuitemradio" aria-checked=${model === id} onClick=${() => ctx.act({ type: 'settings', change: { model: id } })}><b>${label}</b><span>${about}</span></button>`)}</div>
+        <hr />
+        ${project && html`<button role="menuitem" onClick=${run(() => setNotes(true))}>Project notes</button>
+          <button role="menuitem" onClick=${run(() => send('brief', project.id))}>Open CLAUDE.md</button>
+          <button role="menuitem" title=${project.folder ?? ''} onClick=${run(() => ask('folder', project.id).catch((err) => ctx.say(err.message)))}>${project.folder ? 'Change its folder' : 'Choose its folder'}</button>`}
+        <button role="menuitem" class=${sure === 'forget' ? 'is-sure' : ''} onClick=${twice('forget', () => send('forget', thread))}>${sure === 'forget' ? 'Yes, clear the conversation' : 'Start afresh'}</button>
+        ${project && html`<button role="menuitem" class=${sure === 'remove' ? 'is-sure' : ''} onClick=${twice('remove', () => ctx.act({ type: 'project/remove', id: project.id }))}>${sure === 'remove' ? 'Yes, remove the project' : 'Remove project'}</button>`}
+      </div></div>`}
+    ${notes && html`<${Notes} ctx=${ctx} project=${project} close=${() => setNotes(false)} />`}`;
+}
+
+/** The project's notes: what Claude is told about it each time a conversation opens. */
+function Notes({ ctx, project, close }) {
+  const [text, setText] = useState(project.note);
+  const done = () => { if (text !== project.note) ctx.act({ type: 'project/save', project: { id: project.id, note: text } }); close(); };
+  useEffect(() => { const esc = (e) => e.key === 'Escape' && done(); addEventListener('keydown', esc); return () => removeEventListener('keydown', esc); });
+  return html`<div class="veil" onPointerDown=${(e) => e.target === e.currentTarget && done()}><div class="sheet notes-sheet" role="dialog" aria-label=${`Notes for ${project.name}`}>
+    <button class="slip-close" onClick=${done} aria-label="Close"><${Icon} name="close" /></button><h1>${project.name} notes</h1>
+    <p class="hint">Claude reads these each time a conversation here starts.</p>
+    <textarea value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Ideas, links, decisions" aria-label="Notes"></textarea></div></div>`;
+}
+
 /** Claude wants to do something on this computer. It waits until you answer. */
 function Approval({ item }) {
   const answer = (value) => send('approve', { id: item.id, ...value });
@@ -50,7 +89,6 @@ export function Chat({ ctx, thread, hint, children }) {
   const [over, setOver] = useState(false);
   const box = useRef();
   const roll = useRef();
-  const picker = useRef();
   useEffect(() => { ctx.focusBox.current = () => box.current?.focus(); }, []);
   // Follow the newest message, unless the person has scrolled up to read.
   const near = useRef(true);
@@ -62,7 +100,6 @@ export function Chat({ ctx, thread, hint, children }) {
     try { const got = await ask('attach', wanted); setFiles((now) => [...now, ...got].slice(0, 10)); } catch (err) { ctx.say(err.message); }
   };
   const take = async (picked) => add(await Promise.all([...picked].map(async (f) => { const path = pathOf(f); return path ? { path } : { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }; })));
-  const shot = async () => { try { const got = await ask('screenshot'); setFiles((now) => [...now, got]); } catch (err) { ctx.say(err.message); } };
   const go = () => {
     if (!text.trim() && !files.length) return;
     near.current = true;
@@ -87,11 +124,8 @@ export function Chat({ ctx, thread, hint, children }) {
     <div class="compose">
       <${Attached} files=${files} drop=${(i) => setFiles(files.filter((_, k) => k !== i))} />
       ${hearing ? html`<p class="compose-words">${ctx.words || 'I’m listening'}</p>`
-    : html`<textarea ref=${box} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${keys} onPaste=${paste} placeholder="Press space and talk, or type here" aria-label="Message"></textarea>`}
+    : html`<textarea ref=${box} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${keys} onPaste=${paste} placeholder="Press space and talk, type, or paste text and pictures" aria-label="Message"></textarea>`}
       <div class="compose-end">
-        <button class="round" title="Add files" aria-label="Add files" onClick=${() => picker.current.click()}><${Icon} name="clip" /></button>
-        <button class="round" title="Take a screenshot of what is behind Dayflock" aria-label="Take a screenshot" onClick=${shot}><${Icon} name="shot" /></button>
-        <input ref=${picker} type="file" multiple hidden onChange=${(e) => { take(e.target.files); e.target.value = ''; }} />
         ${doing && html`<button class="chip" onClick=${() => send('stop', thread)}>Stop</button>`}
         <button class="round is-send" aria-label="Send" disabled=${!text.trim() && !files.length} onClick=${go}><${Icon} name="up" /></button>
       </div>
@@ -104,5 +138,5 @@ export function ChatPage({ ctx }) {
     <h1>Talk to Claude</h1><p>Right now Dayflock sorts what you say with its own rules. With Claude you can talk things through here, with pictures and files. It uses Claude Code on this computer.</p>
     <div><button class="solid" onClick=${() => ctx.act({ type: 'settings', change: { ai: 'claude' } })}>Use my Claude</button></div></section></div>`;
   return html`<div class="page chat-page"><${Chat} ctx=${ctx} thread="main" hint="Ask anything about your days, or tell it what to change. Paste a screenshot, or drop a file here.">
-    <header><h2>Claude</h2>${(ctx.chats.main ?? []).length > 0 && html`<button class="tab" onClick=${() => send('forget', 'main')}>Start afresh</button>`}</header><//></div>`;
+    <header><${ChatMenu} ctx=${ctx} thread="main" /></header><//></div>`;
 }
