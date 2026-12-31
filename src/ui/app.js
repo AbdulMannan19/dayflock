@@ -162,7 +162,9 @@ async function stopTalking() {
     say(`Your voice could not be read: ${err.message}`);
   }
   ctx.reading = false;
-  if (text) send('dump', { text });
+  // In a chat, the words go with whatever is typed and attached there. Elsewhere they are sorted as usual.
+  if (text && ctx.chatSend) ctx.chatSend(text);
+  else if (text) send('dump', { text });
   else if (!ctx.toast) say('Nothing was heard. Try again a little louder.');
   draw();
 }
@@ -312,6 +314,8 @@ window.dayflock.on((channel, data) => {
 addEventListener('keydown', (e) => {
   const typing = e.target.closest?.('input, select, textarea');
   if (e.key === 'Escape') { document.activeElement?.blur(); if (ctx.chat?.answer) clearDump(); return; }
+  // Enter while talking stops listening and sends it all, words and pictures together.
+  if (e.key === 'Enter' && role === 'main' && voice?.running) { e.preventDefault(); stopTalking(); return; }
   if (typing || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
   const views = { 1: 'today', 2: 'week', 3: 'year', 4: 'notes', 5: 'projects', 6: 'chat' };
   if (e.key === ' ') { e.preventDefault(); if (role === 'main') ctx.talk(); else send('space'); } else if (views[e.key]) send('view', views[e.key]);

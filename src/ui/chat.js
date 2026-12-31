@@ -107,6 +107,21 @@ export function Chat({ ctx, thread, hint, children }) {
     setText('');
     setFiles([]);
   };
+  // Spoken words land here while this chat is open, and leave with the typed text and the pictures.
+  const latest = useRef();
+  latest.current = (spoken) => {
+    const all = `${text.trim()} ${spoken}`.trim();
+    if (!all && !files.length) return;
+    near.current = true;
+    send('talk', { thread, text: all, files });
+    setText('');
+    setFiles([]);
+  };
+  useEffect(() => {
+    const mine = (spoken) => latest.current(spoken);
+    ctx.chatSend = mine;
+    return () => { if (ctx.chatSend === mine) ctx.chatSend = null; };
+  }, [thread]);
   const keys = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
   const paste = (e) => { if (e.clipboardData.files.length) { e.preventDefault(); take(e.clipboardData.files); } };
   const drop = (e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); };
