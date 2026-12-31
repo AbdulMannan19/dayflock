@@ -132,7 +132,7 @@ textarea { font: inherit; color: inherit; border: 0; background: none; padding: 
 .is-coming { opacity: 0; }
 
 /* daily tracking */
-.bubbles { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.bubbles { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .bubble { pointer-events: auto; position: absolute; width: 12rem; height: 12rem; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: .4rem; padding: 1.4rem; text-align: center;
   background: color-mix(in srgb, var(--tint) 40%, transparent); backdrop-filter: blur(1.4rem) saturate(1.3); box-shadow: inset 0 0 0 .1rem rgb(255 255 255 / .22), 0 1rem 3rem rgb(0 0 0 / .18);
   animation: drift var(--drift) ease-in-out var(--delay) infinite alternate, appear .7s both; transition: background .2s, box-shadow .2s, scale .25s; }
@@ -143,6 +143,8 @@ textarea { font: inherit; color: inherit; border: 0; background: none; padding: 
 .bubble.is-new { box-shadow: inset 0 0 0 .16rem var(--accent), 0 1rem 3rem rgb(0 0 0 / .18); }
 @keyframes drift { 0% { translate: 0 0; } 33% { translate: calc(var(--dx) * 2.4rem) -1.6rem; } 66% { translate: calc(var(--dx) * -1.2rem) 1.8rem; } 100% { translate: calc(var(--dx) * 1.8rem) .6rem; } }
 @media (prefers-reduced-motion: reduce) { .bubble { animation: appear .7s both; } }
+/* The card row only takes clicks on its cards, so the empty space in it never hides a bubble. */
+.deck { pointer-events: none; } .deck > * { pointer-events: auto; }
 .deck { position: absolute; inset: auto 2.8rem 2.8rem; height: 27.4rem; display: grid; gap: 1.2rem; z-index: 3; }
 .tool-art { display: block; min-height: 0; }
 .tank { position: absolute; inset: 0; border-radius: var(--round); overflow: hidden; }
