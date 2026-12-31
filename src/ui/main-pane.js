@@ -5,6 +5,7 @@ import { Notes, Week, Year } from './views.js';
 import { ChatPage } from './chat.js';
 import { Projects, ProjectBubbles } from './projects.js';
 import { Settings } from './settings.js';
+import { nextSky, SKIES } from './skies.js';
 import { isDone, itemsOn } from '../shared/state.mjs';
 import { addDays, niceTime, toMinutes } from '../shared/dates.mjs';
 
@@ -85,6 +86,7 @@ export function MainPane({ ctx }) {
   return html`
     <main class=${`wide view-${view} ${live.listening ? 'is-listening' : ''}`}>
       ${view !== 'today' && !inProject && html`<button class="corner corner-back" onClick=${() => window.dayflock.send('view', 'today')} aria-label="Back to Today"><${Icon} name="back" /><span>Today</span></button>`}
+      <button class="corner corner-sky" onClick=${() => ctx.act({ type: 'settings', change: { sky: nextSky(ctx.sky) } })} aria-label=${`Change the wallpaper to ${SKIES[nextSky(ctx.sky)].name}`} title="Next wallpaper (T)"><${Icon} name="sky" /></button>
       <button class="corner corner-gear" onClick=${() => setSettings(true)} aria-label="Settings" title="Settings"><${Icon} name="gear" /></button>
       ${view === 'today' && html`${!(live.listening || ctx.dump || ctx.reading || ctx.chat) && html`<${ProjectBubbles} ctx=${ctx} />`}
         <${Hero} ctx=${ctx} />
