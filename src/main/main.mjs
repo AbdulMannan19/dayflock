@@ -23,6 +23,26 @@ const WINDOWED = process.argv.includes('--windowed');
 const FAKE = process.env.DAYFLOCK_FAKE_DISPLAYS;
 
 app.setAppUserModelId('dayflock');
+
+/** Windows joins a pinned shortcut and the running app into one taskbar button only when both carry the same app id.
+ *  Dayflock's own shortcuts (pinned, Start menu, desktop) that start this copy are given that id. */
+function markShortcuts() {
+  if (process.platform !== 'win32') return;
+  const home = app.getPath('appData');
+  const places = [path.join(home, 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar'), path.join(home, 'Microsoft/Windows/Start Menu/Programs'), app.getPath('desktop')];
+  for (const dir of places) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((n) => /\.lnk$/i.test(n)); } catch { continue; }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const link = shell.readShortcutLink(file);
+        const ours = path.resolve(link.target) === path.resolve(process.execPath) && path.resolve(link.args.replace(/^"|"$/g, '') || '.', '.') === path.resolve(ROOT);
+        if (ours && link.appUserModelId !== 'dayflock') shell.writeShortcutLink(file, 'update', { appUserModelId: 'dayflock' });
+      } catch {}
+    }
+  }
+}
 app.setPath('userData', path.join(DATA, 'app'));
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -608,6 +628,7 @@ app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { rebuilding = true; clearInterval(dragTimer); store?.close(); closeBridge?.(); outside?.close(); claude?.stop(); for (const w of workers.values()) w.stop(); });
 
 app.whenReady().then(async () => {
+  markShortcuts();
   store = openStore(DATA);
   chats = openChats(DATA);
   secrets = openSecrets(DATA);
