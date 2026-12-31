@@ -170,6 +170,8 @@ function openReal({ display, panes: list }, index) {
   // One taskbar button for Dayflock: the window with the main screen. The others follow it when it is hidden or shown.
   if (!list.some((p) => p.role === 'main')) win.setSkipTaskbar(true);
   else {
+    // So "Pin to taskbar" on the running app makes a pin that starts Dayflock, not a bare Electron.
+    if (process.platform === 'win32') win.setAppDetails({ appId: 'dayflock', appIconPath: path.join(ROOT, 'assets/icon.ico'), relaunchCommand: `"${process.execPath}" "${ROOT}"`, relaunchDisplayName: 'Dayflock' });
     const others = () => windows.filter((o) => o.win !== win && !o.win.isDestroyed()).map((o) => o.win);
     win.on('minimize', () => others().forEach((o) => o.minimize()));
     win.on('restore', () => others().forEach((o) => o.restore()));
