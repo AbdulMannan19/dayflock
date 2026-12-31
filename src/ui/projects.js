@@ -1,5 +1,5 @@
-// The project hub: every project as a card, and inside each one its tasks and a chat. Notes, folder and model live in the chat's menu.
-import { html, useState, Icon, Ring } from './ui.js';
+// Projects: bubbles on the Today page, and each project's page with its tasks and a chat. Notes, folder and model live in the chat's menu.
+import { html, useEffect, useRef, useState, Icon } from './ui.js';
 import { Chat, ChatMenu } from './chat.js';
 import { newId } from '../shared/state.mjs';
 import * as sound from './sound.js';
@@ -7,42 +7,13 @@ import * as sound from './sound.js';
 const { send } = window.dayflock;
 const open = (id) => send('project', id);
 
-/** The tile after the last project: a plus, which turns into a name box when pressed. */
-function NewProject({ onMake }) {
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
-  const done = () => { setNaming(false); setName(''); };
-  const go = (e) => { e.preventDefault(); if (name.trim()) { onMake(name.trim()); done(); } };
-  if (!naming) return html`<button class="project project-new" onClick=${() => setNaming(true)} aria-label="New project"><${Icon} name="plus" /></button>`;
-  return html`<form class="project project-new is-naming" onSubmit=${go}>
-    <input autofocus value=${name} placeholder="Name the project" aria-label="Project name" onInput=${(e) => setName(e.target.value)}
-      onKeyDown=${(e) => e.key === 'Escape' && (e.stopPropagation(), done())} onBlur=${() => !name.trim() && done()} ref=${(el) => el && !el.dataset.on && (el.dataset.on = 1, el.focus())} />
-    <span class="hint">Press Enter to make it</span></form>`;
-}
-
-function All({ ctx }) {
-  const { state } = ctx;
-  const make = (name) => { const id = newId(); ctx.act({ type: 'project/save', project: { id, name } }); open(id); };
-  return html`<div class="page projects"><header class="projects-head"><h1>Projects</h1></header>
-    <div class="projects-list">${state.projects.map((p) => {
-    const done = p.tasks.filter((t) => t.done).length;
-    const now = ctx.doing[p.id];
-    const last = (ctx.chats[p.id] ?? []).at(-1);
-    const next = p.tasks.filter((t) => !t.done);
-    return html`<button class="project" key=${p.id} onClick=${() => open(p.id)}>
-        <span class="project-top"><b>${p.name}</b>${p.tasks.length > 0 && html`<${Ring} part=${done / p.tasks.length}><b>${done}</b><span>of ${p.tasks.length}</span><//>`}</span>
-        <span class="project-next">${next.slice(0, 3).map((t) => html`<span>${t.text}</span>`)}${!next.length && html`<span class="hint">${p.tasks.length ? 'Everything is done' : 'No tasks yet'}</span>`}</span>
-        <span class=${`project-foot ${now?.asks?.length || ctx.live.news.includes(p.id) ? 'is-new' : ''}`}>${now?.asks?.length ? 'Needs your OK' : now ? now.step : ctx.live.news.includes(p.id) ? 'New answer' : last ? last.text.replace(/[*`#]/g, '') : p.folder ?? ''}</span></button>`;
-  })}
-    <${NewProject} onMake=${make} />
-    ${!state.projects.length && html`<p class="hint big-hint">Name something you’re working on. Its tasks, notes, files and plans will live together here, and your AI can work on it with you.</p>`}</div></div>`;
-}
+const home = () => { open(null); send('view', 'today'); };
 
 function One({ ctx, project }) {
   const act = (type, more) => ctx.act({ type, id: project.id, ...more });
   const tasks = [...project.tasks].sort((a, b) => a.done - b.done);
   return html`<div class="page project-page">
-    <header class="project-head"><button class="round" onClick=${() => open(null)} aria-label="All projects"><${Icon} name="back" /></button><h1>${project.name}</h1></header>
+    <header class="project-head"><button class="round" onClick=${home} aria-label="Back to Today"><${Icon} name="back" /></button><h1>${project.name}</h1></header>
     <section class="card" data-glass="pane"><header><h2>Tasks</h2><span class="tab">${project.tasks.filter((t) => !t.done).length} open</span></header>
       <ul class="tasks">${tasks.map((t) => html`<li key=${t.id} class=${t.done ? 'is-done' : ''}><button class="tick-box" style="--c:var(--accent)" aria-pressed=${t.done} aria-label=${`Done: ${t.text}`} onClick=${() => { sound.tap(); act('project/tick', { task: t.id }); }}>${t.done && html`<${Icon} name="check" />`}</button><span>${t.text}</span>
         <button class="goal-x" onClick=${() => act('project/untask', { task: t.id })} aria-label=${`Delete ${t.text}`}><${Icon} name="close" /></button></li>`)}
@@ -61,12 +32,28 @@ const KEY = 'dayflock.bubbles';
 const placed = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
+/** A small + bubble. Pressed, it asks for a name and makes the project. It can be dragged like the others. */
+function NewBubble({ x, y, onMake, onDrag }) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const done = () => { setNaming(false); setName(''); };
+  const press = useRef();
+  useEffect(() => { const el = press.current; const on = () => setNaming(true); el?.addEventListener('press', on); return () => el?.removeEventListener('press', on); }, [naming]);
+  if (naming) {
+    return html`<form class="bubble bubble-new is-naming" style=${`left:${x}rem;top:${y}rem`} onSubmit=${(e) => { e.preventDefault(); if (name.trim()) { onMake(name.trim()); done(); } }}>
+      <input value=${name} placeholder="Name" aria-label="New project name" onInput=${(e) => setName(e.target.value)}
+        onKeyDown=${(e) => e.key === 'Escape' && (e.stopPropagation(), done())} onBlur=${() => !name.trim() && done()} ref=${(el) => el && !el.dataset.on && (el.dataset.on = 1, el.focus())} /></form>`;
+  }
+  return html`<button ref=${press} class="bubble bubble-new" style=${`left:${x}rem;top:${y}rem`} aria-label="New project" title="New project (drag to move)"
+    onPointerDown=${onDrag} onClick=${(e) => e.detail === 0 && setNaming(true)}><${Icon} name="plus" /></button>`;
+}
+
 /** The projects as round glass bubbles drifting on the Today page. Press one to open it, or drag it to move it. */
 export function ProjectBubbles({ ctx }) {
   const { projects } = ctx.state;
   const [spots, setSpots] = useState(placed);
   const go = (id) => { open(id); send('view', 'projects'); };
-  const drag = (e, p, x, y) => {
+  const drag = (e, p, x, y, quiet = false) => {
     if (e.button !== 0) return;
     const el = e.currentTarget;
     const rem = remPx();
@@ -89,7 +76,7 @@ export function ProjectBubbles({ ctx }) {
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       el.classList.remove('is-dragging');
-      if (!moved) { go(p.id); return; }
+      if (!moved) { if (quiet) el.dispatchEvent(new CustomEvent('press')); else go(p.id); return; }
       const next = { ...placed(), [p.id]: at.map((v) => Math.round(v * 10) / 10) };
       localStorage.setItem(KEY, JSON.stringify(next));
       setSpots(next);
@@ -98,7 +85,11 @@ export function ProjectBubbles({ ctx }) {
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   };
-  return html`<div class="bubbles">${projects.map((p, i) => {
+  const make = (name) => { const id = newId(); ctx.act({ type: 'project/save', project: { id, name } }); go(id); };
+  const [nx, ny] = spots.new ?? [3, 40 - 13];
+  return html`<div class="bubbles">
+    <${NewBubble} x=${nx} y=${ny} onMake=${make} onDrag=${(e) => drag(e, { id: 'new' }, nx, ny, true)} />
+    ${projects.map((p, i) => {
     const left = p.tasks.filter((t) => !t.done).length;
     const now = ctx.doing[p.id];
     const fresh = now?.asks?.length ? 'Needs your OK' : now ? 'Working' : ctx.live.news.includes(p.id) ? 'New answer' : null;
@@ -111,7 +102,9 @@ export function ProjectBubbles({ ctx }) {
   })}</div>`;
 }
 
+/** A project's page. There is no list of projects any more: they are bubbles on Today, so without one open this goes back there. */
 export function Projects({ ctx }) {
   const project = ctx.state.projects.find((p) => p.id === ctx.live.project);
-  return project ? html`<${One} key=${project.id} ctx=${ctx} project=${project} />` : html`<${All} ctx=${ctx} />`;
+  useEffect(() => { if (!project) send('view', 'today'); }, [project]);
+  return project ? html`<${One} key=${project.id} ctx=${ctx} project=${project} />` : null;
 }

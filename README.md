@@ -48,7 +48,7 @@ Say it all in one go if you like. Dayflock splits it up. When you finish a plan,
 
 ## Projects
 
-Each project has its own page with its tasks and a chat with Claude. The menu at the top of the chat picks the model, opens the project's notes and CLAUDE.md, chooses its folder and starts afresh. Choose the project's folder and you can say "read my ideas file and write the next script". Claude does the work there and keeps the task list up to date.
+Each project floats on the Today screen as a bubble. Press one to open its page, drag it to move it, or press the small **+** bubble to make a new one. A project's page has its tasks and a chat with Claude. The menu at the top of the chat picks the model, opens the project's notes and CLAUDE.md, chooses its folder and starts afresh. Choose the project's folder and you can say "read my ideas file and write the next script". Claude does the work there and keeps the task list up to date.
 
 It uses your own [Claude Code](https://claude.com/claude-code) with your own settings. Anything those settings don't already allow, such as changing a file or running a command, waits on screen until you press **Allow** or **No**.
 
@@ -114,7 +114,7 @@ To use your own, replace a photo in [src/wallpapers](src/wallpapers) and set its
 | --- | --- |
 | `Space` | Start or stop talking |
 | `/` | Type instead |
-| `1` to `6` | Today, week, year, notes, projects, chat |
+| `1` to `4`, `6` | Today, week, year, notes, chat |
 | `T` | Change the wallpaper |
 | `M` | Sound on or off |
 | `F11` | Full screen or windows |
