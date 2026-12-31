@@ -296,6 +296,7 @@ textarea { font: inherit; color: inherit; border: 0; background: none; padding: 
 .editor-areas button[aria-checked='true'] { background: var(--c); color: #10201f; }
 .editor-end { display: flex; justify-content: space-between; align-items: center; }
 .solid { background: var(--white); color: var(--ink); border-radius: 3rem; padding: 1rem 2.8rem; font-weight: 600; font-size: 1.6rem; } .solid:hover { background: var(--accent); }
+.toast:not(.is-link) { pointer-events: none; } .toast:not(.is-link) button { pointer-events: auto; }
 .toast { position: absolute; left: 50%; top: 9.4rem; translate: -50% 0; z-index: 45; background: var(--white); color: var(--ink); border-radius: 3rem; padding: 1rem 2rem 1.1rem; font-size: 1.6rem; font-weight: 600; display: flex; gap: 1.8rem; animation: arrive .3s; white-space: nowrap; }
 .toast.is-link { cursor: pointer; } .toast.is-link b { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; } .toast.is-link:hover { background: var(--accent); }
 .toast button { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }

@@ -95,7 +95,8 @@ function One({ ctx, project }) {
 
 // Where each bubble rests on the main screen, in rem from the top left, until the person drags it somewhere else.
 // They start left of the orb and above the cards.
-const SPOTS = [[6, 5], [30, 2], [50, 10], [13, 23], [37, 24], [56, 29]];
+// The top middle is kept clear for messages, which would cover a bubble there.
+const SPOTS = [[6, 5], [30, 4], [48, 16], [13, 23], [33, 27], [56, 30]];
 const SIZE = 12; // rem, as in the CSS
 const KEY = 'dayflock.bubbles';
 const placed = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
