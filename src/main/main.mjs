@@ -366,6 +366,8 @@ const nameOfThread = (thread) => store.get().projects.find((p) => p.id === threa
 function news(thread, text) {
   if (threadOnShow() === thread) return;
   if (!live.news.includes(thread)) setLive({ news: [...live.news, thread] });
+  // On Today each project's bubble says it in its own speech bubble, so no message pops up there.
+  if (live.view === 'today' && thread !== 'main') return;
   broadcast('toast', { text, thread });
 }
 

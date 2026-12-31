@@ -138,7 +138,14 @@ textarea { font: inherit; color: inherit; border: 0; background: none; padding: 
   background: color-mix(in srgb, var(--tint) 40%, transparent); backdrop-filter: blur(1.4rem) saturate(1.3); box-shadow: inset 0 0 0 .1rem rgb(255 255 255 / .22), 0 1rem 3rem rgb(0 0 0 / .18);
   animation: drift var(--drift) ease-in-out var(--delay) infinite alternate, appear .7s both; transition: background .2s, box-shadow .2s, scale .25s; }
 .bubble { cursor: grab; touch-action: none; user-select: none; } .bubble.is-dragging { animation: none; cursor: grabbing; scale: 1.1; z-index: 10; transition: background .2s, box-shadow .2s, scale .2s; }
-.bubble-new { width: 6.4rem; height: 6.4rem; padding: 0; font-size: 2rem; color: var(--soft); background: color-mix(in srgb, var(--tint) 22%, transparent); } .bubble-new:hover { color: var(--white); }
+.bubble-new { width: 6.4rem; height: 6.4rem; padding: 0; font-size: 2.2rem; color: var(--white); } .bubble-new:hover { color: var(--accent); }
+/* A project's one-line update, as a speech bubble beside it. */
+.says { position: absolute; left: calc(100% - 1.2rem); bottom: calc(100% - 3rem); width: max-content; max-width: 26rem; padding: .9rem 1.3rem 1rem; border-radius: 1.6rem 1.6rem 1.6rem .4rem; text-align: left; quotes: none;
+  font-size: 1.35rem; font-weight: 500; line-height: 1.3; color: var(--ink); background: var(--white); box-shadow: 0 .8rem 2.4rem rgb(0 0 0 / .25); animation: pop .35s cubic-bezier(.2, .9, .3, 1.3) both; pointer-events: none; }
+.says.is-left { left: auto; right: calc(100% - 1.2rem); border-radius: 1.6rem 1.6rem .4rem 1.6rem; }
+.says.is-ask { background: var(--accent); }
+.says.is-working::after { content: ' …'; }
+@keyframes pop { from { opacity: 0; scale: .7; translate: 0 .6rem; } }
 .bubble-new.is-naming { width: 14rem; height: 6.4rem; border-radius: 3.2rem; animation: none; } .bubble-new input { width: 11rem; font-size: 1.6rem; font-weight: 600; text-align: center; outline: none; user-select: text; color: var(--white); }
 .bubble:hover { scale: 1.07; background: color-mix(in srgb, var(--tint) 22%, transparent); box-shadow: inset 0 0 0 .16rem var(--accent), 0 1rem 3rem rgb(0 0 0 / .22); }
 .bubble b { font-size: 1.6rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }

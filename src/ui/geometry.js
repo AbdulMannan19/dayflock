@@ -23,14 +23,14 @@ export const isFlipped = (world) => {
   return Boolean(main && day && day.x >= main.x + main.w / 2);
 };
 
-/** The glass orb you talk to: large in the open space on Today, docked at the top centre on other pages. */
+/** The glass orb you talk to: docked at the top centre on pages without their own mic, and gone on Today and in chats. */
 export function orbAt(world, live, now) {
   const main = paneOf(world, 'main') ?? world[0];
   const u = unitFor('main', main.w, main.h);
   // Pages with a chat have their own mic in the chat box, so there the orb shrinks away at the top centre.
   const chat = (view) => view === 'chat' || (view === 'projects' && live.project);
   const spot = (view) => (view === 'today'
-    ? { x: main.w * 0.57, y: 8 * u + (main.h - 39 * u) / 2, r: 7.6 * u }
+    ? { x: main.w * 0.57, y: 8 * u + (main.h - 39 * u) / 2, r: 0 } // no orb on Today: space starts talking
     : { x: main.w / 2, y: 4.8 * u, r: chat(view) ? 0 : 2.5 * u });
   const a = spot(live.viewFrom);
   const b = spot(live.view);

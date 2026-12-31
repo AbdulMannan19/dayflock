@@ -32,6 +32,20 @@ const KEY = 'dayflock.bubbles';
 const placed = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
+/** One short line from a project: what Claude is doing, what it needs, or the gist of its newest answer. */
+function lineOf(ctx, p) {
+  const now = ctx.doing[p.id];
+  if (now?.asks?.length) return { text: `Needs your OK: ${now.asks[0].title ?? 'a question for you'}`, kind: 'ask' };
+  if (now?.step && now.step !== 'Thinking') return { text: now.step, kind: 'working' };
+  if (now) return { text: 'Thinking it over', kind: 'working' };
+  if (!ctx.live.news.includes(p.id)) return null;
+  const last = [...(ctx.chats[p.id] ?? [])].reverse().find((m) => m.who === 'ai');
+  if (!last?.text) return null;
+  const plain = last.text.replace(/\*\*|`|^#+\s*|^\s*[-*•]\s+/gm, '').replace(/\s+/g, ' ').trim();
+  const first = plain.match(/^.{12,}?[.!?](?=\s|$)/)?.[0] ?? plain;
+  return { text: first.length > 110 ? `${first.slice(0, 107).trimEnd()}…` : first, kind: last.bad ? 'ask' : 'news' };
+}
+
 /** A small + bubble. Pressed, it asks for a name and makes the project. It can be dragged like the others. */
 function NewBubble({ x, y, onMake, onDrag }) {
   const [naming, setNaming] = useState(false);
@@ -44,7 +58,7 @@ function NewBubble({ x, y, onMake, onDrag }) {
       <input value=${name} placeholder="Name" aria-label="New project name" onInput=${(e) => setName(e.target.value)}
         onKeyDown=${(e) => e.key === 'Escape' && (e.stopPropagation(), done())} onBlur=${() => !name.trim() && done()} ref=${(el) => el && !el.dataset.on && (el.dataset.on = 1, el.focus())} /></form>`;
   }
-  return html`<button ref=${press} class="bubble bubble-new" style=${`left:${x}rem;top:${y}rem`} aria-label="New project" title="New project (drag to move)"
+  return html`<button ref=${press} class="bubble bubble-new" data-glass="thin" style=${`left:${x}rem;top:${y}rem`} aria-label="New project" title="New project (drag to move)"
     onPointerDown=${onDrag} onClick=${(e) => e.detail === 0 && setNaming(true)}><${Icon} name="plus" /></button>`;
 }
 
@@ -86,19 +100,21 @@ export function ProjectBubbles({ ctx }) {
     el.addEventListener('pointercancel', up);
   };
   const make = (name) => { const id = newId(); ctx.act({ type: 'project/save', project: { id, name } }); go(id); };
-  const [nx, ny] = spots.new ?? [3, 40 - 13];
+  const [nx, ny] = spots.new ?? [60, 6];
   return html`<div class="bubbles">
     <${NewBubble} x=${nx} y=${ny} onMake=${make} onDrag=${(e) => drag(e, { id: 'new' }, nx, ny, true)} />
     ${projects.map((p, i) => {
     const left = p.tasks.filter((t) => !t.done).length;
     const now = ctx.doing[p.id];
     const fresh = now?.asks?.length ? 'Needs your OK' : now ? 'Working' : ctx.live.news.includes(p.id) ? 'New answer' : null;
+    const line = lineOf(ctx, p);
     const ring = Math.floor(i / SPOTS.length) * 4;
     const [x, y] = spots[p.id] ?? SPOTS[i % SPOTS.length].map((v) => v + ring);
     return html`<button key=${p.id} class=${`bubble ${fresh ? 'is-new' : ''}`} data-glass="thin" title="Press to open, drag to move"
         onPointerDown=${(e) => drag(e, p, x, y)} onClick=${(e) => e.detail === 0 && go(p.id)} aria-label=${`Open ${p.name}${fresh ? `, ${fresh.toLowerCase()}` : ''}`}
         style=${`left:${x}rem;top:${y}rem;--drift:${17 + (i * 5) % 9}s;--delay:${-i * 3.7}s;--dx:${i % 2 ? -1 : 1}`}>
-        <b>${p.name}</b><span>${fresh ?? (left ? `${left} to do` : '')}</span></button>`;
+        <b>${p.name}</b><span>${fresh ?? (left ? `${left} to do` : '')}</span>
+        ${line && html`<q class=${`says is-${line.kind} ${x > 70 ? 'is-left' : ''}`} key=${line.text}>${line.text}</q>`}</button>`;
   })}</div>`;
 }
 
