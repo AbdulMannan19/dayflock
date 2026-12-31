@@ -123,8 +123,11 @@ export function Chat({ ctx, thread, hint, children }) {
     </div>
     <div class="compose">
       <${Attached} files=${files} drop=${(i) => setFiles(files.filter((_, k) => k !== i))} />
+      <div class="compose-line">
+      <button class=${`round compose-mic ${ctx.live.listening ? 'is-on' : ''}`} onClick=${ctx.talk} aria-pressed=${ctx.live.listening} aria-label=${ctx.live.listening ? 'Stop listening' : 'Talk'} title=${ctx.live.listening ? 'Stop listening (space)' : 'Talk (space)'}><${Icon} name=${ctx.live.listening ? 'stop' : 'mic'} /></button>
       ${hearing ? html`<p class="compose-words">${ctx.words || 'I’m listening'}</p>`
-    : html`<textarea ref=${box} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${keys} onPaste=${paste} placeholder="Press space and talk, type, or paste text and pictures" aria-label="Message"></textarea>`}
+    : html`<textarea ref=${box} rows="1" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${keys} onPaste=${paste} placeholder="Talk, type, or paste text and pictures" aria-label="Message"></textarea>`}
+      </div>
       <div class="compose-end">
         ${doing && html`<button class="chip" onClick=${() => send('stop', thread)}>Stop</button>`}
         <button class="round is-send" aria-label="Send" disabled=${!text.trim() && !files.length} onClick=${go}><${Icon} name="up" /></button>
