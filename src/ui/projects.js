@@ -62,15 +62,61 @@ function NewBubble({ x, y, onMake, onDrag }) {
     onPointerDown=${onDrag} onClick=${(e) => e.detail === 0 && setNaming(true)}><${Icon} name="plus" /></button>`;
 }
 
-/** The projects as round glass bubbles drifting on the Today page. Press one to open it, or drag it to move it. */
+const VIEW = 'dayflock.world';
+const viewNow = () => { try { const v = JSON.parse(localStorage.getItem(VIEW)); if (Number.isFinite(v?.x) && Number.isFinite(v?.y) && Number.isFinite(v?.z)) return v; } catch {} return { x: 0, y: 0, z: 1 }; };
+
+/** The projects as round glass bubbles on an open world behind the Today page. Press one to open it, drag it to move it.
+ *  Dragging the empty background pans the world, the wheel zooms around the pointer, and a double-click goes back home. */
 export function ProjectBubbles({ ctx }) {
   const { projects } = ctx.state;
   const [spots, setSpots] = useState(placed);
+  const [view, setView] = useState(viewNow);
+  const seen = useRef(view);
+  seen.current = view;
+  const keep = (v) => { setView(v); localStorage.setItem(VIEW, JSON.stringify(v)); };
   const go = (id) => { open(id); send('view', 'projects'); };
+
+  useEffect(() => {
+    const ground = document.querySelector('main.wide');
+    if (!ground) return undefined;
+    const empty = (e) => e.target === ground;
+    const down = (e) => {
+      if (e.button !== 0 || !empty(e)) return;
+      const rem = remPx();
+      const from = { x: e.clientX, y: e.clientY, v: seen.current };
+      ground.setPointerCapture(e.pointerId);
+      ground.classList.add('is-panning');
+      const move = (m) => setView({ ...from.v, x: from.v.x + (m.clientX - from.x) / rem, y: from.v.y + (m.clientY - from.y) / rem });
+      const up = () => {
+        ground.removeEventListener('pointermove', move); ground.removeEventListener('pointerup', up); ground.removeEventListener('pointercancel', up);
+        ground.classList.remove('is-panning');
+        setView((v) => { localStorage.setItem(VIEW, JSON.stringify(v)); return v; });
+      };
+      ground.addEventListener('pointermove', move); ground.addEventListener('pointerup', up); ground.addEventListener('pointercancel', up);
+    };
+    const wheel = (e) => {
+      if (!empty(e)) return;
+      e.preventDefault();
+      const rem = remPx();
+      const v = seen.current;
+      const z = Math.max(0.4, Math.min(2.2, v.z * Math.exp(-e.deltaY * 0.0015)));
+      // Keep the spot under the pointer where it is.
+      const cx = e.clientX / rem;
+      const cy = e.clientY / rem;
+      keep({ z, x: cx - ((cx - v.x) / v.z) * z, y: cy - ((cy - v.y) / v.z) * z });
+    };
+    const home = (e) => { if (empty(e)) keep({ x: 0, y: 0, z: 1 }); };
+    ground.addEventListener('pointerdown', down);
+    ground.addEventListener('wheel', wheel, { passive: false });
+    ground.addEventListener('dblclick', home);
+    return () => { ground.removeEventListener('pointerdown', down); ground.removeEventListener('wheel', wheel); ground.removeEventListener('dblclick', home); };
+  }, []);
+
   const drag = (e, p, x, y, quiet = false) => {
     if (e.button !== 0) return;
+    e.stopPropagation();
     const el = e.currentTarget;
-    const rem = remPx();
+    const rem = remPx() * seen.current.z;
     const from = { x: e.clientX, y: e.clientY };
     let moved = false;
     let at = [x, y];
@@ -81,7 +127,7 @@ export function ProjectBubbles({ ctx }) {
       if (!moved && Math.hypot(dx, dy) < 6) return;
       moved = true;
       el.classList.add('is-dragging');
-      at = [Math.max(0, Math.min(innerWidth / rem - SIZE, x + dx / rem)), Math.max(0, Math.min(innerHeight / rem - SIZE, y + dy / rem))];
+      at = [x + dx / rem, y + dy / rem];
       el.style.left = `${at[0]}rem`;
       el.style.top = `${at[1]}rem`;
     };
@@ -101,7 +147,8 @@ export function ProjectBubbles({ ctx }) {
   };
   const make = (name) => { const id = newId(); ctx.act({ type: 'project/save', project: { id, name } }); go(id); };
   const [nx, ny] = spots.new ?? [60, 6];
-  return html`<div class="bubbles">
+  const onRight = (x) => x * view.z + view.x > 70;
+  return html`<div class="bubbles"><div class="world" style=${`transform:translate(${view.x}rem, ${view.y}rem) scale(${view.z})`}>
     <${NewBubble} x=${nx} y=${ny} onMake=${make} onDrag=${(e) => drag(e, { id: 'new' }, nx, ny, true)} />
     ${projects.map((p, i) => {
     const left = p.tasks.filter((t) => !t.done).length;
@@ -114,8 +161,8 @@ export function ProjectBubbles({ ctx }) {
         onPointerDown=${(e) => drag(e, p, x, y)} onClick=${(e) => e.detail === 0 && go(p.id)} aria-label=${`Open ${p.name}${fresh ? `, ${fresh.toLowerCase()}` : ''}`}
         style=${`left:${x}rem;top:${y}rem;--drift:${17 + (i * 5) % 9}s;--delay:${-i * 3.7}s;--dx:${i % 2 ? -1 : 1}`}>
         <b>${p.name}</b><span>${fresh ?? (left ? `${left} to do` : '')}</span>
-        ${line && html`<q class=${`says is-${line.kind} ${x > 70 ? 'is-left' : ''}`} key=${line.text}>${line.text}</q>`}</button>`;
-  })}</div>`;
+        ${line && html`<q class=${`says is-${line.kind} ${onRight(x) ? 'is-left' : ''}`} key=${line.text}>${line.text}</q>`}</button>`;
+  })}</div></div>`;
 }
 
 /** A project's page. There is no list of projects any more: they are bubbles on Today, so without one open this goes back there. */
