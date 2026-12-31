@@ -23,7 +23,7 @@ The first time you talk, Dayflock downloads a speech model (about 200 MB, one ti
 
 ![Both screens with the fjord wallpaper](docs/fjord.webp)
 
-- **Main monitor:** the glass orb you talk to, what's next, and what you track each day.
+- **Main monitor:** your projects as bubbles that tell you what's new, what's next, and what you track each day. Press space to talk.
 - **Portrait monitor:** your day on telegraph wires. Every wire is an hour, and every bird is a plan.
 - The flock, your voice's ripples and anything you drag carry on from one screen to the other.
 - Move the mouse near the flock and it scatters.
